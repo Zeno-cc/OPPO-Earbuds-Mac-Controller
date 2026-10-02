@@ -56,6 +56,25 @@ public struct SceneDefinition: Codable, Equatable, Identifiable {
     public var eq: SceneEQTarget
     public var gameMode: SceneGameModeTarget
 
+    public var isAllKeep: Bool { noise == .keep && eq == .keep && gameMode == .keep }
+
+    /// Shared execution/editor validation. Persistence still owns its commit validation.
+    public var validationError: SceneValidationError? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...24).contains(trimmed.count) else { return .invalidName }
+        guard revision > 0, !icon.isEmpty else { return .invalidMetadata }
+        guard profile == .encoAir5Pro else { return .unsupportedProfile }
+        guard !isAllKeep else { return .allKeep }
+        if case .customSnapshot(let snapshot) = eq {
+            guard snapshot.draft != nil,
+                  snapshot.sourceRevision.map({ $0 > 0 }) ?? true,
+                  snapshot.sourceSchemeID != nil || snapshot.sourceRevision == nil else {
+                return .invalidEQSnapshot
+            }
+        }
+        return nil
+    }
+
     public init(id: UUID = UUID(), name: String, icon: String = "slider.horizontal.3",
                 order: Int = 0, isFavorite: Bool = false,
                 profile: BudsProtocol.Profile = .encoAir5Pro, revision: Int = 1,
@@ -72,4 +91,8 @@ public struct SceneDefinition: Codable, Equatable, Identifiable {
         self.eq = eq
         self.gameMode = gameMode
     }
+}
+
+public enum SceneValidationError: Error, Equatable {
+    case invalidName, invalidMetadata, unsupportedProfile, allKeep, invalidEQSnapshot
 }
