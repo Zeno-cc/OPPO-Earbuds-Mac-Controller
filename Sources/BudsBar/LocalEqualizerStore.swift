@@ -125,4 +125,14 @@ final class LocalEqualizerStore {
         try await writer.append(schemes: schemes, expectedLibraryRevision: expectedLibraryRevision)
         return schemes
     }
+
+    /// Commit the exact IDs shown by the exchange preview, in one writer transaction.
+    @discardableResult
+    func bulkImport(_ schemes: [LocalEqualizerScheme], expectedLibraryRevision: Int) async throws -> [LocalEqualizerScheme] {
+        guard schemes.allSatisfy({ EQExchangeCodec.validName($0.name) && $0.draft != nil && $0.revision == 1 }) else {
+            throw StoreError.invalidCurve
+        }
+        try await writer.append(schemes: schemes, expectedLibraryRevision: expectedLibraryRevision)
+        return schemes
+    }
 }
