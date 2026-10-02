@@ -2,6 +2,37 @@ import XCTest
 @testable import BudsCore
 
 final class SessionTests: XCTestCase {
+    func testSessionIdentitySubscriptionsAndLeaseSurviveIndependentReads() {
+        let transport = FakeTransport()
+        let clock = TestClock()
+        let session = EarbudsSession(profile: .t500Pro, transport: transport,
+            now: { clock.now }, scheduler: clock.schedule)
+        let other = EarbudsSession(profile: .t500Pro, transport: FakeTransport())
+        XCTAssertNotEqual(session.sessionID, other.sessionID)
+        var legacyCalls = 0
+        var snapshots: [SessionObservation] = []
+        session.onStateChange = { legacyCalls += 1 }
+        let token = session.subscribe { snapshots.append($0) }
+        session.open()
+        let lease = UUID()
+        XCTAssertTrue(session.acquireWriteLease(lease))
+        XCTAssertFalse(session.set(mode: .off))
+        XCTAssertTrue(session.set(mode: .transparency, requestID: UUID(), leaseID: lease))
+        transport.receive("aa 0b 00 00 04 02 48 04 00 03 01 01 02")
+        XCTAssertEqual(session.state.operations[.noise]?.phase, .confirmed)
+        XCTAssertEqual(session.observation.features[.noise]?.source, .report)
+        XCTAssertEqual(session.observation.features[.noise]?.generation, 1)
+        XCTAssertEqual(session.observation.features[.noise]?.sessionID, session.sessionID)
+        session.releaseWriteLease(lease)
+        XCTAssertTrue(session.set(mode: .off))
+        let count = snapshots.count
+        session.unsubscribe(token)
+        session.close()
+        XCTAssertEqual(snapshots.count, count)
+        XCTAssertGreaterThan(legacyCalls, count)
+        XCTAssertTrue(session.observation.features.isEmpty)
+        XCTAssertNil(session.writeLeaseID)
+    }
     private final class FakeTransport: ControlTransport {
         var eventHandler: ((ControlTransportEvent) -> Void)?
         var isOpen = false

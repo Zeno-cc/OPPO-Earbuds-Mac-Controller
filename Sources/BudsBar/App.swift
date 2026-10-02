@@ -85,6 +85,7 @@ struct BudsBarApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private let buds = Buds()
+    private(set) lazy var commandService: BudsCommandService = buds.commandService
     private let updates = UpdateCoordinator()
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
@@ -141,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = commandService
         #if DEBUG
         BudsProtocol.selfCheck()
         #endif

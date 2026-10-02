@@ -8,6 +8,31 @@ import BudsCore
 /// the arbitration between the two non-activating HUDs.
 final class QuickControlTests: XCTestCase {
 
+    @MainActor
+    func testQuickMenuDisablesEveryWriteWhileSceneLeaseIsHeld() async throws {
+        final class Transport: ControlTransport {
+            var eventHandler: ((ControlTransportEvent) -> Void)?
+            var isOpen = false
+            func open() { isOpen = true; eventHandler?(.opened) }
+            func close() { isOpen = false; eventHandler?(.closed) }
+            func send(_ bytes: [UInt8]) -> Bool { isOpen }
+        }
+        let clock = TestClock()
+        let session = EarbudsSession(profile: .t500Pro, transport: Transport(),
+            now: { clock.now }, scheduler: clock.schedule)
+        session.open()
+        let buds = Buds(session: session, now: { clock.now }, scheduleTimeout: { delay, work in
+            clock.schedule(after: delay) { if !work.isCancelled { work.perform() } }
+        })
+        let lease = try XCTUnwrap(buds.commandService.acquireWriteLease())
+        let menu = QuickControlMenu(buds: buds).makeMenu()
+        for item in menu.items where !item.isSeparatorItem {
+            XCTAssertFalse(item.isEnabled, item.title)
+        }
+        buds.commandService.releaseWriteLease(lease)
+        XCTAssertTrue(QuickControlMenu(buds: buds).makeMenu().items[0].isEnabled)
+    }
+
     // MARK: - Hotkey definition
 
     func testHotKeyModifiersUseCarbonMasks() {

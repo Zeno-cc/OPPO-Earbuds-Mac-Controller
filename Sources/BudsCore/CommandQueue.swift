@@ -46,6 +46,7 @@ public final class CommandQueue {
 
     private struct QueuedQuery {
         let id: UInt64
+        var requestID: UUID? = nil
         let command: PendingCommand
         var completion: Completion
         var writeCompletion: ((WriteDispatchResult) -> Void)? = nil
@@ -96,41 +97,50 @@ public final class CommandQueue {
     @discardableResult
     public func setNoiseMode(_ mode: NoiseMode, level: ANCLevel?,
                              profile: BudsProtocol.Profile,
+                             requestID: UUID? = nil,
+                             enqueued: (UInt64) -> Void = { _ in },
                              dispatched: @escaping (WriteDispatchResult) -> Void = { _ in }) -> Bool {
         guard let packet = encoder.encodeSetNoiseMode(mode, level: level, profile: profile)
         else { return false }
-        return enqueueWrite(packet, dispatched: dispatched)
+        return enqueueWrite(packet, requestID: requestID, enqueued: enqueued, dispatched: dispatched)
     }
 
     @discardableResult
     public func setEqualizer(_ preset: EQPreset,
                              profile: BudsProtocol.Profile,
+                             requestID: UUID? = nil,
+                             enqueued: (UInt64) -> Void = { _ in },
                              dispatched: @escaping (WriteDispatchResult) -> Void = { _ in }) -> Bool {
         guard let packet = encoder.encodeSetEqualizer(preset, profile: profile) else {
             return false
         }
-        return enqueueWrite(packet, dispatched: dispatched)
+        return enqueueWrite(packet, requestID: requestID, enqueued: enqueued, dispatched: dispatched)
     }
 
     @discardableResult
     public func setGameMode(_ enabled: Bool,
                             profile: BudsProtocol.Profile,
+                            requestID: UUID? = nil,
+                            enqueued: (UInt64) -> Void = { _ in },
                             dispatched: @escaping (WriteDispatchResult) -> Void = { _ in }) -> Bool {
         guard let packet = encoder.encodeSetGameMode(enabled, profile: profile) else {
             return false
         }
-        return enqueueWrite(packet, dispatched: dispatched)
+        return enqueueWrite(packet, requestID: requestID, enqueued: enqueued, dispatched: dispatched)
     }
 
     private func enqueueWrite(_ packet: [UInt8],
+                              requestID: UUID?, enqueued: (UInt64) -> Void,
                               dispatched: @escaping (WriteDispatchResult) -> Void) -> Bool {
         guard transport.isOpen else { return false }
         writeEpoch &+= 1
         nextID &+= 1
-        waiting.append(QueuedQuery(id: nextID,
+        let id = nextID
+        waiting.append(QueuedQuery(id: id, requestID: requestID,
             command: PendingCommand(packet: packet, sequence: encoder.sequence,
                                     retryLimit: 0, responseMatcher: { _ in false }),
             completion: { _ in }, writeCompletion: dispatched, urgent: true))
+        enqueued(id)
         startNextIfPossible()
         return true
     }
@@ -275,9 +285,20 @@ public final class CommandQueue {
     }
 
     public func setCustomEqualizer(_ curve: CustomEqualizer, action: CustomEQAction = .update,
+                                   requestID: UUID? = nil,
+                                   enqueued: (UInt64) -> Void = { _ in },
                                    dispatched: @escaping (WriteDispatchResult) -> Void) -> Bool {
         guard let packet = encoder.encodeSetCustomEqualizer(curve, action: action) else { return false }
-        return enqueueWrite(packet, dispatched: dispatched)
+        return enqueueWrite(packet, requestID: requestID, enqueued: enqueued, dispatched: dispatched)
+    }
+
+    /// Reads and already dispatched writes are deliberately outside this cancellation.
+    @discardableResult
+    public func cancelUnsent(requestID: UUID) -> [UInt64] {
+        let removed = waiting.filter { $0.requestID == requestID && $0.writeCompletion != nil }
+        waiting.removeAll { $0.requestID == requestID && $0.writeCompletion != nil }
+        for item in removed { item.writeCompletion?(.cancelled) }
+        return removed.map(\.id)
     }
 
     public func enqueueCustomEqualizerQuery(verification: Bool = false, completion: @escaping Completion) {

@@ -50,6 +50,7 @@ public struct EarbudsState: Equatable {
 }
 
 public final class EarbudsSession {
+    public let sessionID = UUID()
     public let profile: BudsProtocol.Profile
     public private(set) var connectionState: SessionState = .idle
     public private(set) var intent: ConnectionIntent = .automatic
@@ -57,6 +58,61 @@ public final class EarbudsSession {
 
     public var onStateChange: (() -> Void)?
     public var onActivity: (() -> Void)?
+    public private(set) var writeLeaseID: UUID?
+    private var observers: [UUID: (SessionObservation) -> Void] = [:]
+    private var featureObservations: [ControlFeature: FeatureObservation] = [:]
+
+    public var observation: SessionObservation {
+        SessionObservation(sessionID: sessionID, connectionState: connectionState,
+                           intent: intent, state: state, features: featureObservations)
+    }
+
+    public var observerCount: Int { observers.count }
+
+    @discardableResult
+    public func subscribe(_ observer: @escaping (SessionObservation) -> Void) -> UUID {
+        let token = UUID()
+        observers[token] = observer
+        return token
+    }
+
+    public func unsubscribe(_ token: UUID) { observers.removeValue(forKey: token) }
+
+    private func notifyStateChange() {
+        onStateChange?()
+        let snapshot = observation
+        for observer in Array(observers.values) { observer(snapshot) }
+    }
+
+    private func record(_ feature: ControlFeature, value: FeatureObservationValue,
+                        source: ObservationSource) {
+        featureObservations[feature] = FeatureObservation(value: value, source: source,
+            sessionID: sessionID, generation: connectionGeneration, observedAt: now())
+    }
+
+    /// A scene holds this across steps. Existing ordinary write entry points must obey it.
+    public func acquireWriteLease(_ id: UUID) -> Bool {
+        guard connectionState == .ready, writeLeaseID == nil,
+              !state.operations.values.contains(where: { $0.phase.isPending }) else { return false }
+        writeLeaseID = id
+        notifyStateChange()
+        return true
+    }
+
+    public func releaseWriteLease(_ id: UUID) {
+        guard writeLeaseID == id else { return }
+        writeLeaseID = nil
+        notifyStateChange()
+    }
+
+    public func permitsWrite(leaseID: UUID? = nil) -> Bool {
+        writeLeaseID == nil ? leaseID == nil : writeLeaseID == leaseID
+    }
+
+    @discardableResult
+    public func cancelUnsent(requestID: UUID) -> [UInt64] {
+        commands.cancelUnsent(requestID: requestID)
+    }
 
     private let transport: any ControlTransport
     private let commands: CommandQueue
@@ -110,8 +166,9 @@ public final class EarbudsSession {
         connectionGeneration &+= 1
         state.connectionGeneration = connectionGeneration
         state.batteryObservations = [:]
+        featureObservations = [:]
         connectionState = .openingControlChannel
-        onStateChange?()
+        notifyStateChange()
         transport.open()
     }
 
@@ -120,13 +177,14 @@ public final class EarbudsSession {
         guard connectionState == .ready, profile == .encoAir5Pro else { return false }
         let readbackID = confirmingPendingWrite ? state.operations[.equalizer]?.id : nil
         state.customEqualizerFeature = .loading
-        onStateChange?()
+        notifyStateChange()
         commands.enqueueCustomEqualizerQuery(verification: confirmingPendingWrite) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let frame):
                 if let curves = CustomEqualizer.decodeList(frame.payload) {
                     self.state.customEqualizerFeature = .ready(curves)
+                    self.record(.equalizer, value: .customEqualizers(curves), source: .readback)
                     if let selected = curves.first(where: \.isSelected) {
                         self.state.equalizerFeature = .unknown
                         self.state.unknownEqualizerMode = selected.id
@@ -152,21 +210,25 @@ public final class EarbudsSession {
             case .failure(.cancelled): self.state.customEqualizerFeature = .unknown
             case .failure: self.state.customEqualizerFeature = .failed("读取自定义曲线失败")
             }
-            self.onStateChange?()
+            self.notifyStateChange()
         }
         return true
     }
 
     @discardableResult
-    public func set(customEqualizer baseline: CustomEqualizer, gains: [Int8]) -> Bool {
-        guard customEqualizerRejection(baseline, gains: gains) == nil,
+    public func set(customEqualizer baseline: CustomEqualizer, gains: [Int8],
+                    requestID: UUID? = nil, leaseID: UUID? = nil) -> Bool {
+        guard customEqualizerRejection(baseline, gains: gains, leaseID: leaseID) == nil,
               let target = baseline.replacingGains(gains) else { return false }
-        let id = beginOperation(.equalizer, target: .customEqualizer(target))
+        let id = beginOperation(.equalizer, target: .customEqualizer(target), requestID: requestID)
         return acceptDispatch(.equalizer, id: id, accepted: commands.setCustomEqualizer(
-            target, dispatched: dispatchHandler(.equalizer, id: id)))
+            target, requestID: requestID, enqueued: enqueueHandler(.equalizer, id: id),
+            dispatched: dispatchHandler(.equalizer, id: id)))
     }
 
-    public func customEqualizerRejection(_ baseline: CustomEqualizer, gains: [Int8]) -> String? {
+    public func customEqualizerRejection(_ baseline: CustomEqualizer, gains: [Int8],
+                                         leaseID: UUID? = nil) -> String? {
+        guard permitsWrite(leaseID: leaseID) else { return "另一项设置正在执行，请稍候" }
         guard connectionState == .ready else { return "控制连接未就绪，请等待连接完成" }
         guard profile == .encoAir5Pro else { return "当前型号不支持自定义 EQ 写入" }
         guard state.operations[.equalizer]?.phase.isPending != true else {
@@ -188,8 +250,9 @@ public final class EarbudsSession {
     /// Mutations are confirmed against a fresh full list, including device-assigned IDs.
     @discardableResult
     public func manageCustomEqualizer(_ action: CustomEQAction, baseline: CustomEqualizer?,
-                                      target: CustomEqualizer) -> Bool {
-        guard connectionState == .ready, profile == .encoAir5Pro,
+                                      target: CustomEqualizer, requestID: UUID? = nil,
+                                      leaseID: UUID? = nil) -> Bool {
+        guard permitsWrite(leaseID: leaseID), connectionState == .ready, profile == .encoAir5Pro,
               state.operations[.equalizer]?.phase.isPending != true,
               case .ready(let curves) = state.customEqualizerFeature,
               target.payload(for: action) != nil else { return false }
@@ -198,19 +261,21 @@ public final class EarbudsSession {
         } else {
             guard let baseline, curves.contains(baseline), target.id == baseline.id else { return false }
         }
-        let id = beginOperation(.equalizer, target: .customEQManagement(action, target, Set(curves.map(\.id))))
+        let id = beginOperation(.equalizer, target: .customEQManagement(action, target, Set(curves.map(\.id))), requestID: requestID)
         return acceptDispatch(.equalizer, id: id, accepted: commands.setCustomEqualizer(
-            target, action: action, dispatched: dispatchHandler(.equalizer, id: id)))
+            target, action: action, requestID: requestID, enqueued: enqueueHandler(.equalizer, id: id), dispatched: dispatchHandler(.equalizer, id: id)))
     }
 
     public func close(intent: ConnectionIntent = .disconnectedByUser) {
         state.customEqualizerFeature = .unknown
         self.intent = intent
+        writeLeaseID = nil
+        featureObservations = [:]
         connectionState = .disconnecting
         state.placement = EarbudsPlacementState()
         state.unknownPlacementValues = [:]
         state.batteryObservations = [:]
-        onStateChange?()
+        notifyStateChange()
         initialSyncWorkItem?.cancel()
         initialSyncWorkItem = nil
         cancelOperations()
@@ -218,65 +283,73 @@ public final class EarbudsSession {
         transport.close()
         receiveBuffer.removeAll()
         connectionState = .idle
-        onStateChange?()
+        notifyStateChange()
     }
 
     @discardableResult
-    public func set(mode: NoiseMode, rememberedLevel: ANCLevel? = nil) -> Bool {
-        guard connectionState == .ready, profile.capabilities.contains(.noiseControl)
+    public func set(mode: NoiseMode, rememberedLevel: ANCLevel? = nil,
+                    requestID: UUID? = nil, leaseID: UUID? = nil) -> Bool {
+        guard permitsWrite(leaseID: leaseID), connectionState == .ready, profile.capabilities.contains(.noiseControl)
         else { return false }
         guard state.operations[.noise]?.phase.isPending != true else { return false }
         let level = profile == .t500Pro && mode == .noiseCancellation ? rememberedLevel : nil
         state.pendingMode = mode
         state.pendingANCLevel = level
-        let id = beginOperation(.noise, target: .noise(mode, level))
+        let id = beginOperation(.noise, target: .noise(mode, level), requestID: requestID)
         return acceptDispatch(.noise, id: id, accepted: commands.setNoiseMode(
-            mode, level: level, profile: profile, dispatched: dispatchHandler(.noise, id: id)))
+            mode, level: level, profile: profile, requestID: requestID, enqueued: enqueueHandler(.noise, id: id), dispatched: dispatchHandler(.noise, id: id)))
     }
 
     @discardableResult
-    public func set(ancLevel: ANCLevel) -> Bool {
-        guard connectionState == .ready, profile.capabilities.contains(.ancLevels),
+    public func set(ancLevel: ANCLevel, requestID: UUID? = nil, leaseID: UUID? = nil) -> Bool {
+        guard permitsWrite(leaseID: leaseID), connectionState == .ready, profile.capabilities.contains(.ancLevels),
               state.operations[.noise]?.phase.isPending != true
         else { return false }
         state.pendingMode = .noiseCancellation
         state.pendingANCLevel = ancLevel
-        let id = beginOperation(.noise, target: .noise(.noiseCancellation, ancLevel))
+        let id = beginOperation(.noise, target: .noise(.noiseCancellation, ancLevel), requestID: requestID)
         return acceptDispatch(.noise, id: id, accepted: commands.setNoiseMode(
-            .noiseCancellation, level: ancLevel, profile: profile,
+            .noiseCancellation, level: ancLevel, profile: profile, requestID: requestID, enqueued: enqueueHandler(.noise, id: id),
             dispatched: dispatchHandler(.noise, id: id)))
     }
 
     @discardableResult
-    public func set(equalizer preset: EQPreset) -> Bool {
-        guard connectionState == .ready, profile.capabilities.contains(.equalizer),
+    public func set(equalizer preset: EQPreset, requestID: UUID? = nil, leaseID: UUID? = nil) -> Bool {
+        guard permitsWrite(leaseID: leaseID), connectionState == .ready, profile.capabilities.contains(.equalizer),
               state.operations[.equalizer]?.phase.isPending != true
         else { return false }
         state.pendingEqualizer = preset
-        let id = beginOperation(.equalizer, target: .equalizer(preset))
+        let id = beginOperation(.equalizer, target: .equalizer(preset), requestID: requestID)
         return acceptDispatch(.equalizer, id: id, accepted: commands.setEqualizer(
-            preset, profile: profile, dispatched: dispatchHandler(.equalizer, id: id)))
+            preset, profile: profile, requestID: requestID, enqueued: enqueueHandler(.equalizer, id: id), dispatched: dispatchHandler(.equalizer, id: id)))
     }
 
     @discardableResult
-    public func set(gameMode enabled: Bool) -> Bool {
-        guard connectionState == .ready, profile.capabilities.contains(.gameMode),
+    public func set(gameMode enabled: Bool, requestID: UUID? = nil, leaseID: UUID? = nil) -> Bool {
+        guard permitsWrite(leaseID: leaseID), connectionState == .ready, profile.capabilities.contains(.gameMode),
               state.operations[.gameMode]?.phase.isPending != true
         else { return false }
         state.pendingGameMode = enabled
-        let id = beginOperation(.gameMode, target: .gameMode(enabled))
+        let id = beginOperation(.gameMode, target: .gameMode(enabled), requestID: requestID)
         return acceptDispatch(.gameMode, id: id, accepted: commands.setGameMode(
-            enabled, profile: profile, dispatched: dispatchHandler(.gameMode, id: id)))
+            enabled, profile: profile, requestID: requestID, enqueued: enqueueHandler(.gameMode, id: id), dispatched: dispatchHandler(.gameMode, id: id)))
     }
 
-    private func beginOperation(_ feature: ControlFeature, target: OperationTarget) -> UInt64 {
+    private func beginOperation(_ feature: ControlFeature, target: OperationTarget, requestID: UUID?) -> UInt64 {
         nextOperationID &+= 1
         let id = nextOperationID
         differentObservations.remove(feature)
         state.operations[feature] = FeatureOperation(
-            id: id, generation: connectionGeneration, target: target, phase: .queued)
-        onStateChange?()
+            requestID: requestID, id: id, generation: connectionGeneration, target: target, phase: .queued)
         return id
+    }
+
+    private func enqueueHandler(_ feature: ControlFeature, id: UInt64) -> (UInt64) -> Void {
+        { [weak self] queuedID in
+            guard let self, self.state.operations[feature]?.id == id else { return }
+            self.state.operations[feature]?.queuedCommandID = queuedID
+            self.notifyStateChange()
+        }
     }
 
     private func acceptDispatch(_ feature: ControlFeature, id: UInt64, accepted: Bool) -> Bool {
@@ -311,7 +384,7 @@ public final class EarbudsSession {
                     }
                 }
                 if feature == .gameMode { _ = self.queryGameMode(confirmingPendingWrite: true) }
-                self.onStateChange?()
+                self.notifyStateChange()
             case .failed: self.finishOperation(feature, id: id, phase: .sendFailed)
             case .cancelled: self.finishOperation(feature, id: id, phase: .cancelled)
             }
@@ -327,7 +400,7 @@ public final class EarbudsSession {
         case .equalizer: state.pendingEqualizer = nil
         case .gameMode: state.pendingGameMode = nil
         }
-        onStateChange?()
+        notifyStateChange()
     }
 
     private func cancelOperations() {
@@ -424,14 +497,14 @@ public final class EarbudsSession {
         case .opened:
             guard connectionState == .openingControlChannel else { return }
             connectionState = .handshaking
-            onStateChange?()
+            notifyStateChange()
             if commands.sendHello() {
                 connectionState = .ready
                 scheduleInitialSync()
             } else {
                 connectionState = .failed(.handshakeFailed)
             }
-            onStateChange?()
+            notifyStateChange()
 
         case .bytes(let chunk):
             guard connectionState == .ready else { return }
@@ -443,11 +516,15 @@ public final class EarbudsSession {
                 if profile == .encoAir5Pro, frame.opcode == 0x0605,
                    let curves = CustomEqualizer.decodeList([0] + frame.payload) {
                     state.customEqualizerFeature = .ready(curves)
+                    record(.equalizer, value: .customEqualizers(curves), source: .report)
+                    notifyStateChange()
                 }
                 apply(BudsProtocol.interpret(frame, profile: profile))
             }
 
         case .closed:
+            writeLeaseID = nil
+            featureObservations = [:]
             state.customEqualizerFeature = .unknown
             connectionState = .idle
             state.placement = EarbudsPlacementState()
@@ -459,9 +536,11 @@ public final class EarbudsSession {
             commands.cancelAll()
             receiveBuffer.removeAll()
             connectionState = .idle
-            onStateChange?()
+            notifyStateChange()
 
         case .failed(let error):
+            writeLeaseID = nil
+            featureObservations = [:]
             state.customEqualizerFeature = .unknown
             connectionState = .failed(.transport(error))
             state.placement = EarbudsPlacementState()
@@ -474,7 +553,7 @@ public final class EarbudsSession {
             transport.close()
             receiveBuffer.removeAll()
             connectionState = .failed(.transport(error))
-            onStateChange?()
+            notifyStateChange()
         }
     }
 
@@ -526,16 +605,23 @@ public final class EarbudsSession {
                 state.placement[slot] = nil
                 state.unknownPlacementValues[slot] = value
             case .unknownEqualizer(let value):
+                record(.equalizer, value: .unknownEqualizer(value), source: isReadback ? .readback : .report)
                 state.unknownEqualizerMode = value
                 state.equalizerFeature = .unknown
                 if case .ready(let curves) = state.customEqualizerFeature {
-                    state.customEqualizerFeature = .ready(curves.map { $0.selecting($0.id == value) })
+                    let selectedCurves = curves.map { $0.selecting($0.id == value) }
+                    state.customEqualizerFeature = .ready(selectedCurves)
+                    if selectedCurves.contains(where: { $0.id == value }) {
+                        record(.equalizer, value: .customEqualizers(selectedCurves),
+                               source: isReadback ? .readback : .report)
+                    }
                 }
                 observe(.equalizer, matches: false,
                         readbackID: readbackID, isReadback: isReadback)
             case .deviceInformation(let information):
                 state.deviceInformationFeature = .ready(information)
             case .equalizer(let preset):
+                record(.equalizer, value: .equalizer(preset), source: isReadback ? .readback : .report)
                 state.unknownEqualizerMode = nil
                 state.equalizerFeature = .ready(preset)
                 if case .ready(let curves) = state.customEqualizerFeature {
@@ -544,6 +630,7 @@ public final class EarbudsSession {
                 observe(.equalizer, matches: state.pendingEqualizer == preset,
                         readbackID: readbackID, isReadback: isReadback)
             case .gameMode(let enabled):
+                record(.gameMode, value: .gameMode(enabled), source: isReadback ? .readback : .report)
                 state.gameModeFeature = .ready(enabled)
                 observe(.gameMode, matches: state.pendingGameMode == enabled,
                         readbackID: readbackID, isReadback: isReadback)
@@ -558,11 +645,12 @@ public final class EarbudsSession {
         let levels = updates.compactMap { update -> ANCLevel? in
             if case .ancLevel(let level) = update { return level }; return nil
         }
-        if !noiseModes.isEmpty {
+        if let mode = noiseModes.last {
+            record(.noise, value: .noise(mode, levels.last), source: isReadback ? .readback : .report)
             observe(.noise, matches: noiseModes.contains(where: { $0 == state.pendingMode })
                 && (state.pendingANCLevel == nil || levels.contains(where: { $0 == state.pendingANCLevel })))
         }
-        onStateChange?()
+        notifyStateChange()
     }
 
     private func scheduleInitialSync() {
@@ -603,7 +691,7 @@ public final class EarbudsSession {
     @discardableResult
     private func queryBattery() -> Bool {
         state.batteryFeature = .loading
-        onStateChange?()
+        notifyStateChange()
         guard commands.enqueueBatteryQuery(
             profile: profile,
             completion: { [weak self] result in
@@ -613,7 +701,7 @@ public final class EarbudsSession {
                 let updates = BudsProtocol.interpretBatteryResponse(frame, profile: self.profile)
                 if updates.isEmpty {
                     self.state.batteryFeature = .failed("电量响应格式异常")
-                    self.onStateChange?()
+                    self.notifyStateChange()
                 } else {
                     self.apply(updates)
                 }
@@ -624,11 +712,11 @@ public final class EarbudsSession {
                     return
                 }
                 self.state.batteryFeature = .failed("读取电量失败")
-                self.onStateChange?()
+                self.notifyStateChange()
             }
         }) else {
             state.batteryFeature = .unsupported
-            onStateChange?()
+            notifyStateChange()
             return false
         }
         return true
@@ -646,7 +734,7 @@ public final class EarbudsSession {
         default:
             state.deviceInformationFeature = .loading
         }
-        onStateChange?()
+        notifyStateChange()
         guard commands.enqueueDeviceInformationQuery(
             profile: profile,
             completion: { [weak self] result in
@@ -662,7 +750,7 @@ public final class EarbudsSession {
                     default:
                         self.state.deviceInformationFeature = .failed("设备信息响应格式异常")
                     }
-                    self.onStateChange?()
+                    self.notifyStateChange()
                 } else {
                     self.state.deviceInformationRefresh = .succeeded
                     self.apply(updates)
@@ -672,7 +760,7 @@ public final class EarbudsSession {
                 if case .loading = self.state.deviceInformationFeature {
                     self.state.deviceInformationFeature = .unknown
                 }
-                self.onStateChange?()
+                self.notifyStateChange()
             case .failure:
                 self.state.deviceInformationRefresh = .failed("读取设备信息失败")
                 switch self.state.deviceInformationFeature {
@@ -680,12 +768,12 @@ public final class EarbudsSession {
                 default:
                     self.state.deviceInformationFeature = .failed("读取设备信息失败")
                 }
-                self.onStateChange?()
+                self.notifyStateChange()
             }
         }) else {
             state.deviceInformationFeature = .unsupported
             state.deviceInformationRefresh = .idle
-            onStateChange?()
+            notifyStateChange()
             return false
         }
         return true
@@ -694,7 +782,7 @@ public final class EarbudsSession {
     @discardableResult
     private func queryEqualizer(confirmingPendingWrite: Bool = false) -> Bool {
         state.soundRefresh[.equalizer] = .loading
-        onStateChange?()
+        notifyStateChange()
         let readbackID = state.operations[.equalizer]?.phase == .sent
             ? state.operations[.equalizer]?.id : nil
         switch state.equalizerFeature {
@@ -702,7 +790,7 @@ public final class EarbudsSession {
             break
         default:
             state.equalizerFeature = .loading
-            onStateChange?()
+            notifyStateChange()
         }
         guard commands.enqueueEqualizerQuery(
             profile: profile,
@@ -716,11 +804,11 @@ public final class EarbudsSession {
                 if updates.isEmpty {
                     self.state.soundRefresh[.equalizer] = .failed("均衡器响应格式异常")
                     if case .ready = self.state.equalizerFeature {
-                        self.onStateChange?()
+                        self.notifyStateChange()
                         return
                     }
                     self.state.equalizerFeature = .failed("均衡器响应格式异常")
-                    self.onStateChange?()
+                    self.notifyStateChange()
                 } else {
                     self.state.soundRefresh[.equalizer] = .idle
                     self.apply(updates, readbackID: readbackID, isReadback: true)
@@ -731,17 +819,17 @@ public final class EarbudsSession {
             case .failure:
                 self.state.soundRefresh[.equalizer] = .failed("读取均衡器失败")
                 if case .ready = self.state.equalizerFeature {
-                    self.onStateChange?()
+                    self.notifyStateChange()
                     return
                 }
                 self.state.equalizerFeature = .failed("读取均衡器失败")
-                self.onStateChange?()
+                self.notifyStateChange()
             }
         }) else {
             state.soundRefresh[.equalizer] = .idle
             state.equalizerFeature = .unsupported
             state.pendingEqualizer = nil
-            onStateChange?()
+            notifyStateChange()
             return false
         }
         return true
@@ -750,7 +838,7 @@ public final class EarbudsSession {
     @discardableResult
     private func queryGameMode(confirmingPendingWrite: Bool = false) -> Bool {
         state.soundRefresh[.gameMode] = .loading
-        onStateChange?()
+        notifyStateChange()
         let readbackID = state.operations[.gameMode]?.phase == .sent
             ? state.operations[.gameMode]?.id : nil
         switch state.gameModeFeature {
@@ -758,7 +846,7 @@ public final class EarbudsSession {
             break
         default:
             state.gameModeFeature = .loading
-            onStateChange?()
+            notifyStateChange()
         }
         guard commands.enqueueGameModeQuery(
             profile: profile,
@@ -772,11 +860,11 @@ public final class EarbudsSession {
                 if updates.isEmpty {
                     self.state.soundRefresh[.gameMode] = .failed("游戏模式响应格式异常")
                     if case .ready = self.state.gameModeFeature {
-                        self.onStateChange?()
+                        self.notifyStateChange()
                         return
                     }
                     self.state.gameModeFeature = .failed("游戏模式响应格式异常")
-                    self.onStateChange?()
+                    self.notifyStateChange()
                 } else {
                     self.state.soundRefresh[.gameMode] = .idle
                     self.apply(updates, readbackID: readbackID, isReadback: true)
@@ -787,17 +875,17 @@ public final class EarbudsSession {
             case .failure:
                 self.state.soundRefresh[.gameMode] = .failed("读取游戏模式失败")
                 if case .ready = self.state.gameModeFeature {
-                    self.onStateChange?()
+                    self.notifyStateChange()
                     return
                 }
                 self.state.gameModeFeature = .failed("读取游戏模式失败")
-                self.onStateChange?()
+                self.notifyStateChange()
             }
         }) else {
             state.soundRefresh[.gameMode] = .idle
             state.gameModeFeature = .unsupported
             state.pendingGameMode = nil
-            onStateChange?()
+            notifyStateChange()
             return false
         }
         return true

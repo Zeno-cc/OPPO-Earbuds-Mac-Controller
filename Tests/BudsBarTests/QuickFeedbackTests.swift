@@ -52,6 +52,30 @@ final class QuickFeedbackTests: XCTestCase {
         XCTAssertEqual(h.feedback.count, 2, "Repeated reports do not replay completion")
     }
 
+    @MainActor
+    func testSceneLeaseMakesOptionAndMenuWritesBusyWithoutSuccessfulHUD() async throws {
+        let h = Harness()
+        let lease = try XCTUnwrap(h.buds.commandService.acquireWriteLease())
+        XCTAssertFalse(h.buds.canQuickNoiseControl)
+        XCTAssertFalse(h.buds.quickToggle())
+        XCTAssertFalse(h.buds.quickToggleFromMenu())
+        XCTAssertFalse(h.buds.selectNoiseMode(.off))
+        XCTAssertFalse(h.buds.selectANCLevel(.max))
+        XCTAssertFalse(h.buds.set(mode: .off))
+        XCTAssertFalse(h.buds.set(ancLevel: .max))
+        XCTAssertEqual(h.transport.writes, 0)
+        XCTAssertTrue(h.feedback.allSatisfy {
+            if case .failed(let message) = $0 { return message == CommandErrorCode.busy.message }
+            return false
+        })
+        h.buds.commandService.releaseWriteLease(lease)
+        XCTAssertTrue(h.buds.canQuickNoiseControl)
+        XCTAssertTrue(h.buds.quickToggle())
+        h.transport.report(2)
+        XCTAssertEqual(h.feedback.last, .confirmed(.transparency, nil))
+        XCTAssertEqual(h.transport.writes, 1)
+    }
+
     func testRepeatedPressDoesNotSwallowTimeoutOrTurnLateReportIntoSuccess() {
         let h = Harness()
         XCTAssertTrue(h.buds.quickToggle())

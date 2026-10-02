@@ -27,10 +27,38 @@ public enum OperationPhase: Equatable {
 }
 
 public struct FeatureOperation: Equatable {
+    public var requestID: UUID? = nil
+    public var queuedCommandID: UInt64? = nil
     public let id: UInt64
     public let generation: UInt64
     public let target: OperationTarget
     public var phase: OperationPhase
     public var sentAt: TimeInterval?
     public var deadline: TimeInterval?
+}
+
+public enum ObservationSource: Equatable { case report, readback }
+
+public enum FeatureObservationValue: Equatable {
+    case noise(NoiseMode, ANCLevel?)
+    case equalizer(EQPreset)
+    case customEqualizers([CustomEqualizer])
+    case unknownEqualizer(UInt8)
+    case gameMode(Bool)
+}
+
+public struct FeatureObservation: Equatable {
+    public let value: FeatureObservationValue
+    public let source: ObservationSource
+    public let sessionID: UUID
+    public let generation: UInt64
+    public let observedAt: TimeInterval
+}
+
+public struct SessionObservation {
+    public let sessionID: UUID
+    public let connectionState: SessionState
+    public let intent: ConnectionIntent
+    public let state: EarbudsState
+    public let features: [ControlFeature: FeatureObservation]
 }

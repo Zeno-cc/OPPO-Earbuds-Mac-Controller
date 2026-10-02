@@ -42,6 +42,51 @@ final class CommandQueueTests: XCTestCase {
         return BudsProtocol.drainFrames(from: &bytes)[0]
     }
 
+    func testRequestCancellationRemovesOnlyOwnedUnsentWritesAndKeepsRead() {
+        let transport = FakeTransport()
+        let clock = TestClock()
+        let queue = CommandQueue(transport: transport, scheduler: clock.schedule)
+        queue.enqueue(command(0x41)) { _ in }
+        let cancelledRequest = UUID()
+        let otherRequest = UUID()
+        var firstID: UInt64?
+        var firstResult: WriteDispatchResult?
+        var otherResult: WriteDispatchResult?
+        var readResult: QueryCommandResult?
+        XCTAssertTrue(queue.setNoiseMode(.off, level: nil, profile: .t500Pro,
+            requestID: cancelledRequest, enqueued: { firstID = $0 }, dispatched: { firstResult = $0 }))
+        queue.enqueue(command(0x42, matching: 0x0581)) { readResult = $0 }
+        XCTAssertTrue(queue.setNoiseMode(.transparency, level: nil, profile: .t500Pro,
+            requestID: otherRequest, dispatched: { otherResult = $0 }))
+        XCTAssertEqual(queue.cancelUnsent(requestID: cancelledRequest), firstID.map { [$0] } ?? [])
+        XCTAssertEqual(firstResult, .cancelled)
+        XCTAssertNil(otherResult)
+        XCTAssertTrue(queue.receive(frame("aa 07 00 00 06 81 10 00 00")))
+        clock.advance(by: 0.2)
+        XCTAssertEqual(otherResult, .sent)
+        XCTAssertEqual(queue.cancelUnsent(requestID: otherRequest), [], "Sent writes cannot be removed")
+        clock.advance(by: 0.2)
+        XCTAssertEqual(transport.sent.last, [0x42])
+        XCTAssertTrue(queue.receive(frame("aa 07 00 00 05 81 10 00 00")))
+        if case .success? = readResult {} else { XCTFail("The independent read was cancelled") }
+        clock.advance(by: 10)
+        XCTAssertEqual(transport.sent.filter { $0.count > 5 && Array($0[4...5]) == [4, 4] }.count, 1)
+    }
+
+    func testCancellationFromEnqueueCallbackPreventsSynchronousDispatch() {
+        let transport = FakeTransport()
+        let clock = TestClock()
+        let queue = CommandQueue(transport: transport, scheduler: clock.schedule)
+        let requestID = UUID()
+        var result: WriteDispatchResult?
+        XCTAssertTrue(queue.setNoiseMode(.off, level: nil, profile: .t500Pro,
+            requestID: requestID, enqueued: { id in
+                XCTAssertEqual(queue.cancelUnsent(requestID: requestID), [id])
+            }, dispatched: { result = $0 }))
+        XCTAssertEqual(result, .cancelled)
+        XCTAssertTrue(transport.sent.isEmpty)
+    }
+
     private func command(_ marker: UInt8,
                          matching opcode: UInt16 = 0x0681,
                          retryLimit: Int = 1) -> PendingCommand {

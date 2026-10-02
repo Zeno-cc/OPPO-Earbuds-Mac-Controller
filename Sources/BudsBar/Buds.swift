@@ -206,6 +206,28 @@ final class Buds: NSObject {
     private var protocolProfile: BudsProtocol.Profile = .unknown
     private var controlTransport: RFCOMMTransport?
     private var earbudsSession: EarbudsSession?
+    @ObservationIgnored private var storedCommandService: BudsCommandService?
+    private(set) var isDeviceWriteBusy = false
+
+    /// Scene/UI coordinators share this instance; injected sessions need no discovery.
+    @MainActor
+    var commandService: BudsCommandService {
+        if storedCommandService == nil {
+            storedCommandService = BudsCommandService(now: quickNow, schedule: scheduleQuickTimeout)
+        }
+        let service = storedCommandService!
+        service.bind(session: earbudsSession,
+                     targetDeviceID: selectedDeviceAddress ?? earbudsSession?.sessionID.uuidString)
+        return service
+    }
+
+    private func submitCommand(_ command: BudsCommand) -> Bool {
+        MainActor.assumeIsolated {
+            let handle = commandService.submit(command, source: pendingQuickFeedback == nil ? "panel" : "quick")
+            if !handle.isAccepted { lastError = handle.receipt.message }
+            return handle.isAccepted
+        }
+    }
     private var disconnectObserver: IOBluetoothUserNotification?
 
     /// Until when the link is taken as up on the strength of a positive event, whatever the
@@ -877,6 +899,8 @@ final class Buds: NSObject {
     private func closeControlChannel(intent: ConnectionIntent = .automatic) {
         earbudsSession?.close(intent: intent)
         earbudsSession = nil
+        MainActor.assumeIsolated { storedCommandService?.bind(session: nil, targetDeviceID: nil) }
+        isDeviceWriteBusy = false
         controlTransport = nil
         isControlChannelOpen = false
         // A one-shot intent belongs to the link it was armed on; nothing may carry it over.
@@ -894,7 +918,13 @@ final class Buds: NSObject {
 
     private func syncSessionState() {
         guard let earbudsSession else { return }
+        MainActor.assumeIsolated {
+            storedCommandService?.bind(session: earbudsSession,
+                targetDeviceID: selectedDeviceAddress ?? earbudsSession.sessionID.uuidString)
+        }
         isControlChannelOpen = earbudsSession.connectionState == .ready
+        isDeviceWriteBusy = earbudsSession.writeLeaseID != nil
+            || earbudsSession.state.operations.values.contains(where: { $0.phase.isPending })
 
         let next = earbudsSession.state
         battery = next.battery
@@ -995,16 +1025,12 @@ final class Buds: NSObject {
             lastError = "此耳机型号尚未适配降噪控制"
             return false
         }
-        guard earbudsSession?.set(mode: requested, rememberedLevel: ancLevel) == true else {
-            lastError = "控制通道尚未就绪"
-            return false
-        }
-        return true
+        return submitCommand(.noise(requested, rememberedLevel: ancLevel))
     }
 
     var canQuickNoiseControl: Bool {
         isControlChannelOpen && supportsNoiseControl
-            && operations[.noise]?.phase.isPending != true
+            && !isDeviceWriteBusy && operations[.noise]?.phase.isPending != true
     }
 
     /// Option-click and the global hotkey: ANC → Transparency, Transparency or Off → ANC.
@@ -1022,7 +1048,7 @@ final class Buds: NSObject {
         guard operations[.noise]?.phase.isPending != true else { return false }
         if quickNoiseState.isWaitingForMode { return true }
         guard canQuickNoiseControl else {
-            return reportQuickFailure("控制通道尚未就绪，请先连接耳机")
+            return reportQuickFailure(isDeviceWriteBusy ? CommandErrorCode.busy.message : "控制通道尚未就绪，请先连接耳机")
         }
         quickNoiseState.confirmedMode = mode
         pendingQuickFeedback = style
@@ -1083,7 +1109,7 @@ final class Buds: NSObject {
         guard operations[.noise]?.phase.isPending != true else { return false }
         cancelQuickIntent()
         guard canQuickNoiseControl else {
-            return reportQuickFailure("控制通道尚未就绪，请先连接耳机")
+            return reportQuickFailure(isDeviceWriteBusy ? CommandErrorCode.busy.message : "控制通道尚未就绪，请先连接耳机")
         }
         pendingQuickFeedback = .failuresOnly
         guard set(mode: requested) else {
@@ -1097,7 +1123,7 @@ final class Buds: NSObject {
         guard operations[.noise]?.phase.isPending != true else { return false }
         cancelQuickIntent()
         guard canQuickNoiseControl else {
-            return reportQuickFailure("控制通道尚未就绪，请先连接耳机")
+            return reportQuickFailure(isDeviceWriteBusy ? CommandErrorCode.busy.message : "控制通道尚未就绪，请先连接耳机")
         }
         pendingQuickFeedback = .failuresOnly
         guard set(ancLevel: requested) else {
@@ -1160,11 +1186,7 @@ final class Buds: NSObject {
             lastError = "此耳机型号尚未适配降噪控制"
             return false
         }
-        guard earbudsSession?.set(ancLevel: requested) == true else {
-            lastError = "控制通道尚未就绪"
-            return false
-        }
-        return true
+        return submitCommand(.ancLevel(requested))
     }
 
     func set(equalizer preset: EQPreset) {
@@ -1172,9 +1194,7 @@ final class Buds: NSObject {
             lastError = "此耳机型号尚未适配均衡器控制"
             return
         }
-        if earbudsSession?.set(equalizer: preset) != true {
-            lastError = "控制通道尚未就绪"
-        }
+        _ = submitCommand(.equalizer(preset))
     }
 
     func set(gameMode enabled: Bool) {
@@ -1182,9 +1202,7 @@ final class Buds: NSObject {
             lastError = "此耳机型号尚未适配游戏模式"
             return
         }
-        if earbudsSession?.set(gameMode: enabled) != true {
-            lastError = "控制通道尚未就绪"
-        }
+        _ = submitCommand(.gameMode(enabled))
     }
 
     private static let vendorBatteryRefreshInterval: TimeInterval = 30
@@ -1225,7 +1243,7 @@ final class Buds: NSObject {
     }
 
     func applyCustomEqualizer(_ baseline: CustomEqualizer, gains: [Int8]) -> Bool {
-        earbudsSession?.set(customEqualizer: baseline, gains: gains) ?? false
+        submitCommand(.customEqualizer(baseline, gains: gains))
     }
 
     func customEqualizerRejection(_ baseline: CustomEqualizer, gains: [Int8]) -> String? {
@@ -1234,7 +1252,11 @@ final class Buds: NSObject {
     }
 
     func manageCustomEqualizer(_ action: CustomEQAction, baseline: CustomEqualizer?, target: CustomEqualizer) -> Bool {
-        earbudsSession?.manageCustomEqualizer(action, baseline: baseline, target: target) ?? false
+        submitCommand(.manageCustomEqualizer(action, baseline: baseline, target: target))
+    }
+
+    func createAndActivateCustomEqualizer(_ target: CustomEqualizer) -> Bool {
+        submitCommand(.createAndActivate(target))
     }
 
     var supportsCustomEqualizer: Bool { protocolProfile == .encoAir5Pro }
