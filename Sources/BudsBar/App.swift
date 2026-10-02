@@ -97,7 +97,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var wakeObserver: NSObjectProtocol?
     private var stabilizingAfterWakeUntil = Date.distantPast
     private var appliedDockIconEnabled: Bool?
-    private lazy var quickControlMenu = QuickControlMenu(buds: buds)
+    private lazy var sceneCoordinator = SceneCoordinator(service: commandService,
+        profile: { [buds] in buds.supportsCustomEqualizer ? .encoAir5Pro : nil })
+    private lazy var sceneEditorPanelController = SceneEditorPanelController(buds: buds, coordinator: sceneCoordinator)
+    private lazy var quickControlMenu = QuickControlMenu(buds: buds, scenes: sceneCoordinator,
+        applyScene: { [weak self] scene in self?.applyScene(scene, source: "quickMenu") },
+        manageScenes: { [weak self] in self?.showSceneEditor() })
+    private var sceneFeedbackRun: SceneRunHandle?
+    private var sceneFeedbackToken: UUID?
+    private var sceneFeedbackState: SceneExecutionState?
     private lazy var globalHotKeyController = GlobalHotKeyController()
     private lazy var quickActionHUD = QuickActionHUDController()
     private let menuBarIconView = NSImageView()
@@ -137,12 +145,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
         }
+        if let token = sceneFeedbackToken { sceneFeedbackRun?.removeObserver(token) }
+        sceneFeedbackRun = nil
+        sceneFeedbackToken = nil
+        sceneFeedbackState = nil
+        sceneCoordinator.shutdown()
         buds.shutdown()
         if let localMouseMonitor { NSEvent.removeMonitor(localMouseMonitor) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = commandService
+        Task {
+            do { try await sceneCoordinator.reload() }
+            catch { NSLog("Scene library is unavailable: %@", error.localizedDescription) }
+        }
         #if DEBUG
         BudsProtocol.selfCheck()
         #endif
@@ -153,7 +170,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // instead, by watching for a click outside.
         popover.behavior = .applicationDefined
         popover.delegate = self
-        let hostingController = NSHostingController(rootView: PanelView(buds: buds).environment(updates))
+        let hostingController = NSHostingController(rootView: PanelView(buds: buds, scenes: sceneCoordinator,
+            manageScenes: { [weak self] in self?.showSceneEditor() },
+            applyScene: { [weak self] scene in self?.applyScene(scene, source: "panel") }).environment(updates))
         hostingController.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
         popover.contentViewController = hostingController
 
@@ -179,10 +198,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             _ = globalHotKeyController.replace(with: definition)
         }
         buds.onQuickActionFeedback = { [weak self] feedback in
-            self?.quickActionHUD.show(feedback)
+            guard let self else { return }
+            self.quickActionHUD.show(ScenePresentation.shortcutFeedback(feedback, activeScene: self.sceneFeedbackRun?.state))
         }
         buds.onQuickActionFeedbackDismissed = { [weak self] in
-            self?.quickActionHUD.dismissImmediately()
+            guard let self, self.sceneFeedbackRun?.state.phase.isTerminal != false else { return }
+            self.quickActionHUD.dismissImmediately()
         }
         // The quick HUD and the connection HUD share one screen slot. A user-triggered
         // action wins it; a connection event that arrives meanwhile is queued, not lost.
@@ -247,6 +268,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         syncStatusItem()
         updates.beforePresentingUI = { [weak self] in self?.popover.performClose(nil) }
         updates.start()
+    }
+
+    private func showSceneEditor() {
+        popover.performClose(nil)
+        sceneEditorPanelController.show()
+    }
+
+    private func applyScene(_ scene: SceneDefinition, source: String) {
+        let run = sceneCoordinator.apply(scene, source: source)
+        guard source != "panel" else { return }
+        if run.state.failure == .busy {
+            quickActionHUD.show(ScenePresentation.shortcutFeedback(.sceneFailed(ScenePresentation.failure(.busy)),
+                activeScene: sceneFeedbackRun?.state))
+            return
+        }
+        if sceneFeedbackRun === run { return }
+        if let token = sceneFeedbackToken { sceneFeedbackRun?.removeObserver(token) }
+        sceneFeedbackRun = run
+        sceneFeedbackState = nil
+        let token = run.observe { [weak self, weak run] state in
+            guard let self, let run, self.sceneFeedbackRun === run else { return }
+            guard ScenePresentation.shouldAnnounce(previous: self.sceneFeedbackState, current: state) else { return }
+            self.sceneFeedbackState = state
+            // Keep the actual stage readable even when a long scene name truncates.
+            let message = "\(ScenePresentation.status(state)) · \(scene.name)"
+            if !state.phase.isTerminal { self.quickActionHUD.show(.scenePending(message)) }
+            else if state.phase == .completed { self.quickActionHUD.show(.sceneCompleted(message)) }
+            else { self.quickActionHUD.show(.sceneFailed(message)) }
+            if let button = self.statusItem?.button {
+                NSAccessibility.post(element: button, notification: .announcementRequested,
+                    userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+            }
+            if state.phase.isTerminal {
+                self.sceneFeedbackRun = nil; self.sceneFeedbackToken = nil; self.sceneFeedbackState = nil
+            }
+        }
+        if !run.state.phase.isTerminal { sceneFeedbackToken = token }
+        else { run.removeObserver(token) }
     }
 
     private func syncDockIcon() {

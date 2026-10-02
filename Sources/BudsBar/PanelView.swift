@@ -1,7 +1,11 @@
 import SwiftUI
+import BudsCore
 
 struct PanelView: View {
     @Bindable var buds: Buds
+    let scenes: SceneCoordinator
+    let manageScenes: () -> Void
+    let applyScene: (SceneDefinition) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -78,6 +82,9 @@ struct PanelView: View {
 
     @ViewBuilder
     private var content: some View {
+        VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
+            SceneSection(buds: buds, coordinator: scenes, manage: manageScenes, apply: applyScene)
+            Divider().opacity(PanelDesignTokens.dividerOpacity)
         if buds.isConnected {
             let supportsSound = buds.supportsEqualizer || buds.supportsGameMode
 
@@ -103,6 +110,7 @@ struct PanelView: View {
         } else {
             disconnectedNote
                 .transition(contentTransition)
+        }
         }
     }
 

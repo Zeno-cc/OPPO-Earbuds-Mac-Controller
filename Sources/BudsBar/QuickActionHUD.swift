@@ -11,19 +11,22 @@ enum QuickActionFeedback: Equatable {
     case confirmed(NoiseMode, ANCLevel?)
     /// The command could not be confirmed, with the reason to show.
     case failed(String)
+    case scenePending(String)
+    case sceneCompleted(String)
+    case sceneFailed(String)
 
     var isPending: Bool {
         switch self {
-        case .waitingForMode, .submitted: return true
-        case .confirmed, .failed: return false
+        case .waitingForMode, .submitted, .scenePending: return true
+        case .confirmed, .failed, .sceneCompleted, .sceneFailed: return false
         }
     }
 
     var holdDuration: TimeInterval? {
         switch self {
-        case .waitingForMode, .submitted: return nil
-        case .confirmed: return 1.6
-        case .failed: return 2.6
+        case .waitingForMode, .submitted, .scenePending: return nil
+        case .confirmed, .sceneCompleted: return 1.6
+        case .failed, .sceneFailed: return 2.6
         }
     }
 }
@@ -196,24 +199,25 @@ private struct QuickActionHUDView: View {
         case .confirmed(let mode, let level):
             guard mode == .noiseCancellation, let level else { return "已切换到 \(mode.label)" }
             return "已切换到 \(mode.label) · \(level.label)"
-        case .failed(let message):
+        case .failed(let message), .scenePending(let message), .sceneCompleted(let message), .sceneFailed(let message):
             return message
         }
     }
 
     private var symbol: String {
         switch feedback {
-        case .waitingForMode, .submitted: return "hourglass"
+        case .waitingForMode, .submitted, .scenePending: return "hourglass"
         case .confirmed(let mode, _): return mode.symbol
-        case .failed: return "exclamationmark.triangle.fill"
+        case .sceneCompleted: return "checkmark.circle"
+        case .failed, .sceneFailed: return "exclamationmark.triangle.fill"
         }
     }
 
     private var tint: Color {
         switch feedback {
-        case .waitingForMode, .submitted: return .secondary
-        case .confirmed: return .accentColor
-        case .failed: return .orange
+        case .waitingForMode, .submitted, .scenePending: return .secondary
+        case .confirmed, .sceneCompleted: return .accentColor
+        case .failed, .sceneFailed: return .orange
         }
     }
 }
