@@ -4,7 +4,7 @@ struct WhatsNewView: View {
     /// One width for every release panel, so the copy wraps predictably instead of being
     /// squeezed into a fixed window height.
     static let contentWidth: CGFloat = 400
-    static let version = "1.6"
+    static let version = "1.7"
     static let title = "v\(version) 新功能"
 
     let dismiss: () -> Void
@@ -16,15 +16,15 @@ struct WhatsNewView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(Self.title)
                         .font(.title2.weight(.semibold))
-                    Text("反馈更清楚，操作更连贯")
+                    Text("常用场景，个人 EQ")
                         .foregroundStyle(.secondary)
                 }
             }
 
-            feature("清楚的操作反馈", symbol: "checkmark.circle", detail: "等待、成功和失败分别提示；耳机确认后才更新选中状态。")
-            feature("连贯的连接浮窗", symbol: "rectangle.on.rectangle", detail: "连续事件原位衔接，鼠标悬停可继续阅读；过时提示及时撤下。")
-            feature("EQ 触觉刻度", symbol: "slider.vertical.3", detail: "支持的触控板上，拖动跨过刻度会有触觉反馈，归零使用不同触感。")
-            feature("减少动态效果", symbol: "accessibility", detail: "跟随系统设置，以简短淡入淡出替代自定义移动、缩放和弹性形变。")
+            feature("一键场景", symbol: "slider.horizontal.3", detail: "组合降噪、EQ 和游戏模式，每项可保持；收藏场景随手应用。")
+            feature("逐项确认", symbol: "checkmark.circle", detail: "EQ、降噪、游戏模式按顺序确认；失败停下并保留已完成结果。")
+            feature("个人 EQ 方案", symbol: "internaldrive", detail: "在 Mac 上管理方案，预览导入并导出分享；保存本地不会自动写入耳机。")
+            feature("保留编辑草稿", symbol: "square.and.pencil", detail: "耳机曲线变化时先保留草稿，由你决定载入、另存或核对后提交。")
 
             HStack {
                 Spacer()

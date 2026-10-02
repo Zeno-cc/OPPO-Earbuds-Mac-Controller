@@ -1,16 +1,21 @@
 #!/bin/bash
-# Build local v1.6.0 assets. Does not install, tag, push, or upload.
+# Build local v1.7.0 assets. Does not install, tag, push, or upload.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-VERSION=${1:?Usage: bash scripts/prepare-release.sh 1.6.0}
-[[ "$VERSION" == 1.6.0 ]] || { echo 'This release task only prepares v1.6.0' >&2; exit 2; }
+VERSION=${1:?Usage: bash scripts/prepare-release.sh 1.7.0}
+[[ "$VERSION" == 1.7.0 ]] || { echo 'This release task only prepares v1.7.0' >&2; exit 2; }
 [[ -z "$(git status --porcelain --untracked-files=all)" ]] || {
     echo 'Commit the exact candidate before preparing release assets.' >&2; exit 1;
 }
 [[ -z "${SPARKLE_PUBLIC_ED_KEY:-}" && -z "${BUDSBAR_TEST_FEED_URL:-}" && "${BUDSBAR_UPDATE_TEST_BUILD:-0}" == 0 ]] || {
     echo 'Release preparation does not accept test or public-key overrides.' >&2; exit 1;
 }
+for FIELD in CFBundleVersion CFBundleShortVersionString; do
+    [[ "$(/usr/libexec/PlistBuddy -c "Print :$FIELD" "$ROOT/Resources/Info.plist")" == "$VERSION" ]] || {
+        echo "Candidate $FIELD must be $VERSION before packaging." >&2; exit 1;
+    }
+done
 DIST="$ROOT/dist/v$VERSION"
 [[ ! -e "$DIST" ]] || { echo "Refusing to overwrite $DIST" >&2; exit 1; }
 mkdir -p "$ROOT/dist"
@@ -22,7 +27,7 @@ KEY=$("$SPARKLE_BIN/generate_keys" --account "$SPARKLE_ACCOUNT" -p)
 }
 bash "$ROOT/build.sh" release
 APP="$ROOT/OPPO Earbuds Mac Controller.app"
-STAGED=$(/usr/bin/mktemp -d "$ROOT/dist/.v1.6.0.XXXXXX")
+STAGED=$(/usr/bin/mktemp -d "$ROOT/dist/.v$VERSION.XXXXXX")
 trap 'rm -rf "$STAGED"' EXIT
 mkdir -p "$STAGED/package" "$STAGED/dmg"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$STAGED/package/BudsBar-$VERSION.zip"

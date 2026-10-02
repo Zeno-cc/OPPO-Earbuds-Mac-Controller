@@ -2,9 +2,9 @@
 # Recheck one locally prepared release with the production Keychain identity.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-VERSION=${1:?Usage: bash scripts/verify-release.sh 1.6.0 [asset-directory]}
+VERSION=${1:?Usage: bash scripts/verify-release.sh 1.7.0 [asset-directory]}
 DIR=${2:-"$ROOT/dist/v$VERSION"}
-[[ "$VERSION" == 1.6.0 ]] || { echo 'Unexpected release version' >&2; exit 2; }
+[[ "$VERSION" == 1.7.0 ]] || { echo 'Unexpected release version' >&2; exit 2; }
 ZIP="$DIR/BudsBar-$VERSION.zip"
 DMG="$DIR/OPPO-Earbuds-Mac-Controller-v$VERSION-macOS.dmg"
 FEED="$DIR/appcast.xml"
@@ -57,4 +57,12 @@ PY
 )
 "$SPARKLE_BIN/sign_update" --account "$SPARKLE_ACCOUNT" --verify "$ZIP" "$SIGNATURE"
 /usr/bin/hdiutil verify "$DMG" >/dev/null
+MOUNT=$(/usr/bin/mktemp -d)
+trap '/usr/bin/hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; rm -rf "$MOUNT"' EXIT
+/usr/bin/hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG" >/dev/null
+bash "$ROOT/scripts/verify-app-bundle.sh" "$MOUNT/OPPO Earbuds Mac Controller.app" --require-updater
+DMG_PLIST="$MOUNT/OPPO Earbuds Mac Controller.app/Contents/Info.plist"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$DMG_PLIST")" == "$KEY" ]] || {
+    echo 'DMG public key does not match the signed ZIP and production identity' >&2; exit 1;
+}
 echo 'Release DMG, signed ZIP and signed appcast verified.'
