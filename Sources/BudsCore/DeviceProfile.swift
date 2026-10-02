@@ -60,7 +60,7 @@ public enum DeviceProfileRegistry {
 }
 
 extension BudsProtocol {
-    public enum Profile: String, Equatable {
+    public enum Profile: String, Equatable, Codable {
         case t500Pro
         case encoAir5Pro
         case encoFree4

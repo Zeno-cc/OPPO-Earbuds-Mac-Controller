@@ -57,17 +57,24 @@ struct CustomEqualizerView: View {
     @State private var creating = false
     @State private var confirmDelete = false
     @State private var submitted: (CustomEQAction, CustomEqualizer, Set<UInt8>)?
+    @State private var creatingAndActivating = false
     @State private var rejection: String?
     @State private var localSchemes: [LocalEqualizerScheme] = []
     @State private var savedScheme: LocalEqualizerScheme?
     @State private var localError: String?
+    @State private var localBusy = false
+    @State private var localReadOnly = false
+    @State private var localScenes: [SceneDefinition] = []
+    @State private var renameScheme: LocalEqualizerScheme?
+    @State private var renameText = ""
+    @State private var deleteScheme: LocalEqualizerScheme?
     private let localStore = LocalEqualizerStore()
 
     private var savedLocally: Bool {
         savedScheme.map { localSchemes.contains($0) && $0.name == name && $0.gains == draft } ?? false
     }
 
-    private var busy: Bool { buds.operations[.equalizer]?.phase.isPending == true }
+    private var busy: Bool { creatingAndActivating || buds.operations[.equalizer]?.phase.isPending == true }
     private var curves: [CustomEqualizer] {
         if case .ready(let values) = buds.customEqualizerFeature { return values }
         return []
@@ -82,7 +89,10 @@ struct CustomEqualizerView: View {
     private var stale: Bool { baseline.map { !curves.contains($0) } ?? false }
 
     private var dirty: Bool {
-        guard let baseline else { return creating }
+        guard let baseline else {
+            if let savedScheme { return name != savedScheme.name || draft != savedScheme.gains }
+            return creating
+        }
         return draft != baseline.gains || name != baseline.name
     }
 
@@ -118,7 +128,22 @@ struct CustomEqualizerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear(perform: reloadLocalSchemes)
+        .alert("重命名本地方案", isPresented: Binding(
+            get: { renameScheme != nil }, set: { if !$0 { renameScheme = nil } })) {
+            TextField("方案名称", text: $renameText)
+            Button("保存") { if let scheme = renameScheme { renameLocal(scheme, to: renameText) } }
+            Button("取消", role: .cancel) { renameScheme = nil }
+        } message: { Text("只修改 Mac 本地方案；场景保留原快照并显示可更新。") }
+        .alert("删除本地方案？", isPresented: Binding(
+            get: { deleteScheme != nil }, set: { if !$0 { deleteScheme = nil } })) {
+            Button("删除", role: .destructive) { if let scheme = deleteScheme { deleteLocal(scheme) } }
+            Button("取消", role: .cancel) { deleteScheme = nil }
+        } message: {
+            Text(deleteScheme.map { referenceMessage(for: $0) } ?? "仅删除 Mac 本地方案。")
+        }
         .onChange(of: buds.customEqualizerFeature, initial: true) { _, state in
+            // A create readback is only the first stage of the service request.
+            guard !creatingAndActivating else { return }
             if case .ready(let values) = state {
                 if let (action, target, ids) = submitted, buds.operations[.equalizer]?.phase == .confirmed {
                     let selected = action == .create
@@ -126,7 +151,7 @@ struct CustomEqualizerView: View {
                         : values.first { $0.id == target.id }
                     load(selected ?? values.first { $0.isSelected } ?? values.first)
                     rejection = action == .delete ? "已从耳机删除" : "耳机读回已确认"
-                } else if !dirty {
+                } else if !dirty && !creating && !localBusy {
                     load(values.first { $0.id == baseline?.id } ?? values.first { $0.isSelected } ?? values.first)
                 }
             }
@@ -164,7 +189,7 @@ struct CustomEqualizerView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(busy || dirty || confirmDelete)
+                        .disabled(busy || localBusy || dirty || confirmDelete)
                         .help(curve.name)
                         .accessibilityAddTraits(curve.id == baseline?.id ? .isSelected : [])
                     }
@@ -183,19 +208,33 @@ struct CustomEqualizerView: View {
                                 Label(scheme.name, systemImage: "internaldrive")
                                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .disabled(busy || dirty || confirmDelete)
-                            .help("载入为新增草稿，不会写入耳机")
-                            Button(role: .destructive) { deleteLocal(scheme) } label: {
-                                Image(systemName: "trash")
+                            .disabled(busy || localBusy || dirty || confirmDelete)
+                            .help("\(scheme.name)：载入为草稿，不会写入耳机")
+                            Menu {
+                                Button("另存副本") { duplicateLocal(scheme) }
+                                Button("重命名") { renameText = scheme.name; renameScheme = scheme }
+                                Button("删除", role: .destructive) { requestDeleteLocal(scheme) }
+                            } label: {
+                                Image(systemName: "ellipsis")
                             }
-                            .accessibilityLabel("删除本地方案：\(scheme.name)")
-                            .help("仅删除 Mac 上的方案，保留当前草稿")
+                            .menuStyle(.borderlessButton).fixedSize()
+                            .disabled(busy || localBusy || localReadOnly || dirty || confirmDelete)
+                            .accessibilityLabel("管理本地方案：\(scheme.name)")
+                            .help(referenceMessage(for: scheme))
                         }
                         .buttonStyle(.borderless).padding(.vertical, 5)
                     }
                     if let localError {
                         Text(localError).font(.caption).foregroundStyle(.red)
                         Button("重读本地方案", action: reloadLocalSchemes)
+                            .disabled(localBusy)
+                    }
+                    if localReadOnly {
+                        Menu("导出恢复数据") {
+                            Button("原库文件") { exportRecovery(.library) }
+                            Button("最后可读备份") { exportRecovery(.backup) }
+                            Button("保留的旧版数据") { exportRecovery(.legacy) }
+                        }.disabled(localBusy)
                     }
                 }
             }
@@ -206,7 +245,7 @@ struct CustomEqualizerView: View {
             Button(action: newCurve) {
                 Label("新增曲线", systemImage: "plus").frame(maxWidth: .infinity)
             }
-            .controlSize(.large).disabled(busy || dirty || confirmDelete)
+            .controlSize(.large).disabled(busy || localBusy || dirty || confirmDelete)
             Button { buds.refreshCustomEqualizer() } label: {
                 Label("重新读取", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
             }
@@ -223,7 +262,7 @@ struct CustomEqualizerView: View {
                     Text("曲线名称").font(.caption).foregroundStyle(.secondary)
                     TextField("例如：日常听歌", text: $name)
                         .font(.system(size: 20, weight: .semibold))
-                        .textFieldStyle(.plain).disabled(busy || confirmDelete)
+                        .textFieldStyle(.plain).disabled(busy || localBusy || confirmDelete)
                         .accessibilityLabel("曲线名称")
                 }
                 Spacer(minLength: 0)
@@ -250,7 +289,7 @@ struct CustomEqualizerView: View {
                 Text("±6 dB · 每步 1 dB").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("全部归零") { draft = Array(repeating: 0, count: 10) }
-                    .disabled(busy || confirmDelete || draft.allSatisfy { $0 == 0 })
+                    .disabled(busy || localBusy || confirmDelete || draft.allSatisfy { $0 == 0 })
             }
             EQCurvePreview(gains: draft)
                 .frame(height: 40)
@@ -283,7 +322,7 @@ struct CustomEqualizerView: View {
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
                     }
                     .frame(maxWidth: .infinity)
-                    .disabled(busy || confirmDelete)
+                    .disabled(busy || localBusy || confirmDelete)
                 }
             }
             HStack {
@@ -300,20 +339,22 @@ struct CustomEqualizerView: View {
             Text("从一条平直曲线开始").font(.title3.weight(.semibold))
             Text("十个频段，按你的听感调整。")
                 .font(.subheadline).foregroundStyle(.secondary)
-            Button("新增本地草稿", action: newCurve).controlSize(.large).disabled(busy)
+            Button("新增本地草稿", action: newCurve).controlSize(.large).disabled(busy || localBusy)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 100)
     }
 
     private var statusText: String {
+        if localBusy { return "正在保存或读取 Mac 本地库…" }
+        if let localError { return localError }
         if busy { return "正在同步，等待耳机确认…" }
+        if let rejection, rejection != "已从耳机删除", rejection != "耳机读回已确认" { return rejection }
         if !buds.isControlChannelOpen { return "耳机已断开；可在 Mac 保存和载入方案，连接后再应用。" }
         if case .loading = buds.customEqualizerFeature { return "正在读取耳机曲线…" }
         if case .failed(let message) = buds.customEqualizerFeature { return message }
         if stale { return "耳机曲线已变化，请放弃草稿后重新选择。" }
         if (baseline != nil || creating) && target?.writePayload == nil { return "请输入曲线名称（UTF-8 最多 212 字节）。" }
         if let message = buds.operations[.equalizer]?.phase.message { return message }
-        if let rejection, rejection != "已从耳机删除", rejection != "耳机读回已确认" { return rejection }
         if dirty { return savedLocally ? "已保存到 Mac；草稿尚未应用到耳机。" : "草稿尚未应用；可保存到 Mac，关闭会丢弃未保存的草稿。" }
         return rejection ?? buds.operations[.equalizer]?.phase.message ?? "拖动推子调节，方向键微调；点击数值归零。"
     }
@@ -321,7 +362,7 @@ struct CustomEqualizerView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                if busy || buds.customEqualizerFeature == .loading { ProgressView().controlSize(.small) }
+                if busy || localBusy || buds.customEqualizerFeature == .loading { ProgressView().controlSize(.small) }
                 Text(footerStatusText)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     .contentTransition(.opacity)
@@ -343,20 +384,26 @@ struct CustomEqualizerView: View {
                     }
                     Spacer()
                     if dirty || stale {
-                        Button("放弃修改") {
-                            load(curves.first { $0.id == baseline?.id } ?? curves.first { $0.isSelected } ?? curves.first)
-                        }.disabled(busy)
+                        Button("放弃修改", action: discardDraft).disabled(busy || localBusy)
                     }
                     if baseline != nil || creating {
-                        Button(savedLocally ? "本地已保存" : "保存到 Mac") { saveLocal() }
-                            .disabled(busy || target?.writePayload == nil || savedLocally || localError != nil)
+                        if savedScheme != nil {
+                            Button("更新此方案") { saveLocal(update: true) }
+                                .disabled(busy || localBusy || localReadOnly || target?.writePayload == nil || savedLocally)
+                            Button("另存副本") { saveLocal() }
+                                .disabled(busy || localBusy || localReadOnly || target?.writePayload == nil)
+                        } else {
+                            Button("保存到 Mac") { saveLocal() }
+                                .disabled(busy || localBusy || localReadOnly || target?.writePayload == nil)
+                        }
                         Button(creating ? "新增并启用" : dirty ? "保存并启用" : baseline?.isSelected == true ? "已启用" : "启用曲线") {
                             guard let target else { return }
-                            send(creating ? .create : .update, target: target)
+                            if creating { createAndActivate(target) }
+                            else { send(.update, target: target) }
                         }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut("s", modifiers: .command)
-                        .disabled(!ready || stale || target?.writePayload == nil || (!creating && !dirty && baseline?.isSelected == true))
+                        .disabled(localBusy || !ready || stale || target?.writePayload == nil || (!creating && !dirty && baseline?.isSelected == true))
                     }
                 }
             }
@@ -386,6 +433,27 @@ struct CustomEqualizerView: View {
         }
     }
 
+    @MainActor private func createAndActivate(_ target: CustomEqualizer) {
+        guard !busy, !localBusy else { return }
+        creatingAndActivating = true
+        submitted = nil
+        rejection = nil
+        let handle = buds.commandService.submit(.createAndActivate(target), source: "eqEditor")
+        Task { @MainActor in
+            defer { creatingAndActivating = false }
+            let receipt = await handle.result()
+            if let feedback = EQEditorDesign.creationFeedback(receipt, curves: curves) {
+                // On activation failure retain the created curve; never submit create again.
+                if let curve = feedback.curve { load(curve) }
+                rejection = feedback.message
+            }
+        }
+    }
+
+    private func discardDraft() {
+        load(EQEditorDesign.discardBaseline(currentID: baseline?.id, curves: curves))
+    }
+
     private func load(_ curve: CustomEqualizer?) {
         savedScheme = nil
         baseline = curve
@@ -398,22 +466,42 @@ struct CustomEqualizerView: View {
     }
 
     private func reloadLocalSchemes() {
-        do {
-            localSchemes = try localStore.load()
-            localError = nil
-        } catch { localError = error.localizedDescription }
+        guard !localBusy else { return }
+        localBusy = true
+        Task { @MainActor in
+            defer { localBusy = false }
+            do { acceptLocalSnapshot(try await localStore.reload()) }
+            catch { localError = error.localizedDescription; localReadOnly = true }
+        }
     }
 
-    private func saveLocal() {
-        guard let target else { return }
-        do {
-            savedScheme = try localStore.save(target)
-            reloadLocalSchemes()
-        } catch { localError = error.localizedDescription }
+    private func acceptLocalSnapshot(_ snapshot: LibrarySnapshot) {
+        localSchemes = snapshot.library.schemes
+        localScenes = snapshot.library.scenes
+        localReadOnly = snapshot.isReadOnly
+        localError = snapshot.readOnlyReason
+    }
+
+    private func saveLocal(update: Bool = false) {
+        guard !localBusy, !localReadOnly, let target else { return }
+        let previous = savedScheme
+        localBusy = true
+        Task { @MainActor in
+            defer { localBusy = false }
+            do {
+                let saved: LocalEqualizerScheme
+                if update, let previous {
+                    saved = try await localStore.update(id: previous.id, curve: target, expectedRevision: previous.revision)
+                } else { saved = try await localStore.save(target) }
+                savedScheme = saved
+                acceptLocalSnapshot(try await localStore.snapshot())
+                rejection = "已保存到 Mac；尚未应用到耳机。"
+            } catch { await localFailure(error) }
+        }
     }
 
     private func restoreLocal(_ scheme: LocalEqualizerScheme) {
-        guard !busy, !dirty, !confirmDelete, let curve = scheme.draft else { return }
+        guard !busy, !localBusy, !dirty, !confirmDelete, let curve = scheme.draft else { return }
         newCurve()
         name = curve.name
         draft = curve.gains
@@ -421,10 +509,88 @@ struct CustomEqualizerView: View {
     }
 
     private func deleteLocal(_ scheme: LocalEqualizerScheme) {
-        do {
-            try localStore.delete(id: scheme.id)
-            reloadLocalSchemes()
-        } catch { localError = error.localizedDescription }
+        guard !localBusy, !localReadOnly else { return }
+        localBusy = true
+        deleteScheme = nil
+        Task { @MainActor in
+            defer { localBusy = false }
+            do {
+                try await localStore.delete(id: scheme.id)
+                if savedScheme?.id == scheme.id { savedScheme = nil }
+                acceptLocalSnapshot(try await localStore.snapshot())
+                rejection = "已删除本地方案；场景快照和当前草稿已保留。"
+            } catch { await localFailure(error) }
+        }
+    }
+
+    private func requestDeleteLocal(_ scheme: LocalEqualizerScheme) {
+        guard !localBusy, !localReadOnly else { return }
+        localBusy = true
+        Task { @MainActor in
+            defer { localBusy = false }
+            do {
+                acceptLocalSnapshot(try await localStore.snapshot())
+                if !localReadOnly { deleteScheme = scheme }
+            } catch { await localFailure(error) }
+        }
+    }
+
+    private func duplicateLocal(_ scheme: LocalEqualizerScheme) {
+        guard !localBusy, !localReadOnly else { return }
+        localBusy = true
+        Task { @MainActor in
+            defer { localBusy = false }
+            do {
+                _ = try await localStore.duplicate(id: scheme.id)
+                acceptLocalSnapshot(try await localStore.snapshot())
+                rejection = "已保存副本到 Mac；尚未应用到耳机。"
+            } catch { await localFailure(error) }
+        }
+    }
+
+    private func renameLocal(_ scheme: LocalEqualizerScheme, to newName: String) {
+        guard !localBusy, !localReadOnly else { return }
+        localBusy = true
+        renameScheme = nil
+        Task { @MainActor in
+            defer { localBusy = false }
+            do {
+                let renamed = try await localStore.rename(id: scheme.id, name: newName, expectedRevision: scheme.revision)
+                if savedScheme?.id == scheme.id { savedScheme = renamed; name = renamed.name }
+                acceptLocalSnapshot(try await localStore.snapshot())
+                rejection = "已重命名本地方案；场景仍使用保存时快照。"
+            } catch { await localFailure(error) }
+        }
+    }
+
+    @MainActor private func localFailure(_ error: Error) async {
+        if let snapshot = try? await localStore.snapshot() { acceptLocalSnapshot(snapshot) }
+        localError = error.localizedDescription
+    }
+
+    private func referenceMessage(for scheme: LocalEqualizerScheme) -> String {
+        let references = localScenes.filter {
+            if case .customSnapshot(let snapshot) = $0.eq { return snapshot.sourceSchemeID == scheme.id }
+            return false
+        }
+        return references.isEmpty ? "仅删除 Mac 本地方案，保留当前草稿。"
+            : "\(references.count) 个场景引用此方案（\(references.map(\.name).joined(separator: "、"))）；删除后保留快照并显示来源已删除。"
+    }
+
+    private func exportRecovery(_ source: LibraryRecoverySource) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "library-\(source.rawValue).json"
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            localBusy = true
+            Task { @MainActor in
+                defer { localBusy = false }
+                do {
+                    try await localStore.exportRecovery(source: source, to: url)
+                    rejection = "恢复副本已导出；本地库仍为只读。"
+                } catch { localError = error.localizedDescription }
+            }
+        }
     }
 }
 
@@ -438,6 +604,24 @@ enum EQEditorDesign {
     }
     static func frequencyLabel(_ frequency: UInt16) -> String {
         frequency >= 1000 ? "\(frequency / 1000)k" : "\(frequency)"
+    }
+
+    static func discardBaseline(currentID: UInt8?, curves: [CustomEqualizer]) -> CustomEqualizer? {
+        curves.first { $0.id == currentID } ?? curves.first { $0.isSelected } ?? curves.first
+    }
+
+    /// The UI consumes only the whole request's terminal result, not create-only confirmation.
+    static func creationFeedback(_ receipt: CommandReceipt, curves: [CustomEqualizer])
+        -> (curve: CustomEqualizer?, message: String)? {
+        guard receipt.stage == .terminal else { return nil }
+        let curve = receipt.createdCurve.map { created in
+            curves.first { $0.id == created.id && $0.hasSameContent(as: created) } ?? created
+        }
+        if receipt.result == .confirmed && receipt.activationConfirmed {
+            return (curve, "已新增并启用，耳机读回已确认")
+        }
+        let reason = receipt.message ?? "未能确认启用，请重新读取后核对。"
+        return (curve, curve == nil ? reason : "曲线已新增；启用未确认。\(reason)")
     }
 }
 

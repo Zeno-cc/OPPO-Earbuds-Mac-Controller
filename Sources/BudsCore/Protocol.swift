@@ -1,6 +1,6 @@
 import Foundation
 
-public enum NoiseMode: String, CaseIterable, Identifiable {
+public enum NoiseMode: String, CaseIterable, Identifiable, Codable {
     case noiseCancellation
     case off
     case transparency
@@ -28,7 +28,7 @@ public enum NoiseMode: String, CaseIterable, Identifiable {
 /// offers a fourth, Smart, which picks a level for you.
 /// Declared strongest-first, matching realme Link's own order — `allCases` is what the
 /// picker renders, and it is deliberately not the wire order.
-public enum ANCLevel: String, CaseIterable, Identifiable {
+public enum ANCLevel: String, CaseIterable, Identifiable, Codable {
     case max
     case moderate
     case mild
@@ -57,7 +57,7 @@ public enum ANCLevel: String, CaseIterable, Identifiable {
 
 /// The three factory equalizer presets exposed by OPPO Enco Air5 Pro.
 /// Custom equalizer curves are intentionally outside the v1.2 scope.
-public enum EQPreset: UInt8, CaseIterable, Identifiable {
+public enum EQPreset: UInt8, CaseIterable, Identifiable, Codable {
     case original = 0x00
     case vocals = 0x02
     case bass = 0x01
