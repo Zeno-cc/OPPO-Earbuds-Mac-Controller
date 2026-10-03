@@ -118,7 +118,7 @@ struct DeviceHeaderView: View {
     private var connectionSummary: String {
         if buds.requiresDeviceSelection { return "请选择设备" }
         guard buds.isPaired else { return "未配对" }
-        if buds.isBusy { return buds.isConnected ? "正在断开" : "正在连接" }
+        if buds.isBusy { return buds.isSwitchedOff ? "正在断开" : "正在连接" }
         guard buds.isConnected else { return "未连接" }
         return "已连接"
     }
