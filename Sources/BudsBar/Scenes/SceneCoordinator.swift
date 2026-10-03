@@ -87,6 +87,7 @@ final class SceneCoordinator {
     @ObservationIgnored private var bindingCommand: CommandHandle?
     @ObservationIgnored private var bindingCommandToken: UUID?
     @ObservationIgnored private var preparationID = UUID()
+    @ObservationIgnored private var runObservers: [UUID: @MainActor (SceneExecutionState) -> Void] = [:]
 
     private enum BindingIntent { case activate(UInt8), create }
 
@@ -116,6 +117,22 @@ final class SceneCoordinator {
     }
 
     func reload() async throws { scenes = try await store.load() }
+
+    @discardableResult
+    func observeRuns(_ receive: @escaping @MainActor (SceneExecutionState) -> Void) -> UUID {
+        let token = UUID()
+        runObservers[token] = receive
+        return token
+    }
+
+    func removeRunObserver(_ token: UUID) { runObservers.removeValue(forKey: token) }
+
+    private func observeForDiagnostics(_ run: SceneRunHandle) {
+        run.observe { [weak self] state in
+            guard let self else { return }
+            for receive in Array(self.runObservers.values) { receive(state) }
+        }
+    }
 
     @discardableResult
     func save(_ scene: SceneDefinition, expectedRevision: Int? = nil) async throws -> SceneDefinition {
@@ -257,6 +274,7 @@ final class SceneCoordinator {
         let state = SceneExecutionState(scene: scene, source: source, sessionID: current.sessionID,
             generation: current.state.connectionGeneration, acceptedAt: now())
         let run = SceneRunHandle(state)
+        observeForDiagnostics(run)
         active = run
         activeScene = scene
         status = state
@@ -314,7 +332,9 @@ final class SceneCoordinator {
             sessionID: observation?.sessionID, generation: observation?.state.connectionGeneration, acceptedAt: now())
         state.finish(failure: failure)
         if active == nil { status = state }
-        return SceneRunHandle(state)
+        let run = SceneRunHandle(state)
+        observeForDiagnostics(run)
+        return run
     }
 
     private func receive(_ current: SessionObservation?) {
