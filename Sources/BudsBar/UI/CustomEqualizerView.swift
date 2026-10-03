@@ -264,6 +264,9 @@ struct CustomEqualizerView: View {
                     Divider().padding(.vertical, 6)
                     Text("Mac 本地方案").font(.caption).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("回退到 v1.6 前，请先导出 EQ 备份。旧版只读取保留的旧方案，不读取新场景；新旧方案不会双向同步。")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     ForEach(localSchemes) { scheme in
                         HStack(spacing: 4) {
                             Button { requestDeparture(.local(scheme)) } label: {
