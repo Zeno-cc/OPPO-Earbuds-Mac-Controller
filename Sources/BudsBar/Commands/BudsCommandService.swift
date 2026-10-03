@@ -17,6 +17,18 @@ enum BudsCommand: Equatable {
         default: return .equalizer
         }
     }
+
+    /// Retry only the original ordinary target; custom EQ requires a fresh editor baseline.
+    static func diagnosticRetry(for target: OperationTarget) -> BudsCommand? {
+        switch target {
+        case .noise(let mode, let level):
+            if mode == .noiseCancellation, let level { return .ancLevel(level) }
+            return .noise(mode, rememberedLevel: level)
+        case .equalizer(let preset): return .equalizer(preset)
+        case .gameMode(let enabled): return .gameMode(enabled)
+        case .customEqualizer, .customEQManagement: return nil
+        }
+    }
 }
 
 enum CommandStage: Equatable { case accepted, queued, sent, terminal }
@@ -64,6 +76,8 @@ struct CommandReceipt: Equatable {
     var result: CommandResult?
     var errorCode: CommandErrorCode?
     var wasSent = false
+    /// Actual send time on the session's monotonic clock; never acceptance time.
+    var sentAt: TimeInterval?
     /// Cancellation retains the real outcome of the already dispatched step.
     var executionResult: CommandResult?
     var createdCurve: CustomEqualizer?
@@ -162,6 +176,7 @@ final class BudsCommandService {
     private var active: [UUID: CommandHandle] = [:]
     private var leases: [UUID: DeviceWriteLease] = [:]
     private var observers: [UUID: @MainActor (SessionObservation?) -> Void] = [:]
+    private var requestObservers: [UUID: @MainActor (String, TimeInterval, CommandReceipt) -> Void] = [:]
     private(set) var observation: SessionObservation?
 
     init(session: EarbudsSession? = nil, targetDeviceID: String? = nil,
@@ -204,6 +219,16 @@ final class BudsCommandService {
 
     func removeObserver(_ token: UUID) { observers.removeValue(forKey: token) }
 
+    /// Diagnostics consumes the same receipts as UI and Intents, without another query.
+    @discardableResult
+    func observeRequests(_ receive: @escaping @MainActor (String, TimeInterval, CommandReceipt) -> Void) -> UUID {
+        let token = UUID()
+        requestObservers[token] = receive
+        return token
+    }
+
+    func removeRequestObserver(_ token: UUID) { requestObservers.removeValue(forKey: token) }
+
     func acquireWriteLease() -> DeviceWriteLease? {
         guard let session, let targetDeviceID, session.connectionState == .ready else { return nil }
         let lease = DeviceWriteLease(id: UUID(), sessionID: session.sessionID,
@@ -236,6 +261,10 @@ final class BudsCommandService {
             receipt: CommandReceipt(requestID: id, sessionID: session?.sessionID,
                 generation: session?.state.connectionGeneration, feature: command.feature),
             acceptedAt: acceptedAt, overallDeadline: acceptedAt + overallTimeout)
+        handle.observe { [weak self] receipt in
+            guard let self else { return }
+            for receive in Array(self.requestObservers.values) { receive(source, acceptedAt, receipt) }
+        }
         guard let session, session.connectionState == .ready, targetDeviceID != nil else {
             finish(handle, result: .disconnected,
                    code: session?.intent == .disconnectedByUser ? .userDisconnected : .deviceNotReady)
@@ -347,6 +376,7 @@ final class BudsCommandService {
             var receipt = handle.receipt
             receipt.operationID = operation.id
             receipt.queuedCommandID = operation.queuedCommandID
+            if let sentAt = operation.sentAt { receipt.sentAt = sentAt }
             switch operation.phase {
             case .queued:
                 receipt.stage = .queued

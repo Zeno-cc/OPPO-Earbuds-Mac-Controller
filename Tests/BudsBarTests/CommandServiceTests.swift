@@ -3,6 +3,20 @@ import XCTest
 @testable import BudsBar
 
 final class CommandServiceTests: XCTestCase {
+    func testDiagnosticRetryPreservesOffAndTransparencyWithRememberedANCLevel() {
+        for mode in [NoiseMode.off, .transparency] {
+            XCTAssertEqual(BudsCommand.diagnosticRetry(for: .noise(mode, .max)),
+                .noise(mode, rememberedLevel: .max), "A remembered level cannot turn this target into ANC")
+            XCTAssertEqual(BudsCommand.diagnosticRetry(for: .noise(mode, nil)), .noise(mode))
+        }
+        XCTAssertEqual(BudsCommand.diagnosticRetry(for: .noise(.noiseCancellation, .max)), .ancLevel(.max))
+        XCTAssertEqual(BudsCommand.diagnosticRetry(for: .noise(.noiseCancellation, nil)), .noise(.noiseCancellation))
+        XCTAssertEqual(BudsCommand.diagnosticRetry(for: .gameMode(false)), .gameMode(false))
+        let curve = CustomEqualizer.newCurve(name: "Requires fresh baseline")
+        XCTAssertNil(BudsCommand.diagnosticRetry(for: .customEqualizer(curve)))
+        XCTAssertNil(BudsCommand.diagnosticRetry(for: .customEQManagement(.update, curve, [])))
+    }
+
     private final class Transport: ControlTransport {
         var eventHandler: ((ControlTransportEvent) -> Void)?
         var isOpen = false
@@ -102,6 +116,35 @@ final class CommandServiceTests: XCTestCase {
         XCTAssertEqual(handle.receipt.result, .unconfirmed)
         XCTAssertEqual(handle.receipt.errorCode, .readbackTimeout)
         XCTAssertEqual(h.transport.noiseWrites, 1, "SET never retries")
+    }
+
+    @MainActor
+    func testGlobalReceiptObserversShareActualStagesAndSendTimeAndDetach() async throws {
+        let h = Harness()
+        h.blockWithRead()
+        var seen: [(String, TimeInterval, CommandReceipt)] = []
+        let token = h.service.observeRequests { seen.append(($0, $1, $2)) }
+        let request = h.service.submit(.noise(.transparency), source: "intent")
+        XCTAssertEqual(seen.first?.2.stage, .accepted)
+        XCTAssertEqual(seen.last?.2.stage, .queued)
+        XCTAssertTrue(seen.allSatisfy { $0.0 == "intent" && $0.1 == request.acceptedAt })
+        XCTAssertNil(seen.last?.2.sentAt, "Acceptance and queue time are not send evidence")
+        h.clock.advance(by: 2)
+        h.finishBlockingRead()
+        h.clock.advance(by: 0.2)
+        let actualSend = try XCTUnwrap(h.session.state.operations[.noise]?.sentAt)
+        XCTAssertEqual(seen.last?.2.sentAt, actualSend)
+        XCTAssertGreaterThan(actualSend, request.acceptedAt)
+        h.transport.reportNoise(2)
+        let terminal = request.receipt
+        XCTAssertEqual(terminal.stage, .terminal)
+        XCTAssertEqual(terminal.result, .confirmed)
+        XCTAssertEqual(seen.last?.2, terminal, "Diagnostics and caller consume exactly the same receipt")
+        XCTAssertEqual(seen.filter { $0.2.stage == .terminal }.count, 1)
+        let count = seen.count
+        h.service.removeRequestObserver(token)
+        _ = h.service.submit(.noise(.off), source: "panel")
+        XCTAssertEqual(seen.count, count)
     }
 
     @MainActor
