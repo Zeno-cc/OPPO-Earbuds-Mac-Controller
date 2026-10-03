@@ -55,7 +55,9 @@ final class ConnectionHUDPanelController: NSObject {
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        panel.contentViewController = NSHostingController(rootView: ConnectionHUDView(model: model))
+        let host = NSHostingController(rootView: ConnectionHUDView(model: model))
+        host.sizingOptions = []
+        panel.contentViewController = host
         model.onHoverChange = { [weak self] hovering in
             self?.hoverChanged(hovering)
         }
