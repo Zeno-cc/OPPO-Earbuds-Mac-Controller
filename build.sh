@@ -19,6 +19,7 @@ python3 scripts/configure-updater.py "$@"
 swift build -c "$CONFIG"
 BIN_DIR=$(swift build -c "$CONFIG" --show-bin-path)
 cp "$BIN_DIR/BudsBar" "$STAGED/Contents/MacOS/BudsBar"
+python3 scripts/extract-app-intents.py "$BIN_DIR" "$STAGED/Contents/Resources"
 source "$ROOT/scripts/sparkle-paths.sh"
 sparkle_paths "$ROOT"
 /usr/bin/ditto "$SPARKLE_FRAMEWORK" "$STAGED/Contents/Frameworks/Sparkle.framework"

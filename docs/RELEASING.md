@@ -1,13 +1,74 @@
-# v1.7.0 发版准备与公开发布
+# v1.7.0 / v1.8.0 候选准备与公开发布
 
-只在本机使用 Sparkle 2.9.6 的专用 Keychain 账户 `com.aniketbudhwani.budsbar.updates` 签名。`Resources/SparklePublicKey.txt` 仅保存公钥；私钥应由维护者在仓库外备份，不能提交、写入 CI 或随安装包分发。备份未确认时不要公开发布。
+公开下载目前保持 v1.6.0。当前源码版本为 1.8.0，包含 v1.7 场景与个人 EQ 改进。系统发现、真实耳机、音频设备、安装及更新验收仍待记录；本地检查和签名资产不代表新版本已发布。
 
-1. 确认待发布源码已提交且工作树干净，`Resources/Info.plist` 两个版本字段均为 `1.7.0`。先跑 `swift build`、`swift test`、`swift test -c release`、`python3 -m unittest discover -s Tests/ReleaseTests -v`、`bash build.sh debug`、`bash scripts/verify-app-bundle.sh`、`bash scripts/test-update-signatures.sh`，保留终态日志。CI必须对应候选的精确提交；本地测试不替代CI。
-2. 运行 `bash scripts/prepare-release.sh 1.7.0`。脚本只在本地构建 Release App，并产出被 Git 忽略的 `dist/v1.7.0/`，不会安装或上传。签名需要访问本机 Keychain；脚本拒绝测试feed和公钥覆盖，并在构建前核对版本。
-3. 运行 `bash scripts/verify-release.sh 1.7.0 dist/v1.7.0` 复核 DMG、ZIP、appcast 与正式 Keychain 公钥，包括挂载DMG后的实际App完整性。不要修改签名后的 ZIP 或 appcast。
-4. 按v1.7任务记录真实Air5固件、Mac/macOS、输入设备和候选SHA。先备份EQ与默认音频配置；完成典型场景各10次、取消/断连、外部曲线变化和性能验收，记录每步确认/失败与耗时。15s总上限、3s发送确认窗、5s鲜度须结合实测冻结；手机不可用时只能写模拟证据。
-5. 单独完成隔离的 1.6 → 1.7 安装及Sparkle更新验收；记录方案迁移、库保留、下载、验证、安装、重启以及蓝牙权限和控制结果。旧`localEqualizerSchemes`键不得删除，损坏或未来版本的库保留并按只读恢复路径处理。降级再升级也应保留新库。`/Applications`安装和真实耳机设置需要对应授权；未执行专项明确列为待验收。升级可能重新请求蓝牙权限。
-6. 安装器默认安装到`/Applications`，支持`sh install.sh <安装目录>`。它先验证下载包和同卷暂存副本，保留旧App后替换；失败时恢复旧App。安装故障测试只使用临时目录和shell工具stub，不替代真实更新与权限验收。安装器不读写方案库，迁移由新版App首次启动完成。
-7. 仅在P0及人工门禁通过、获公开发布批准后，核对候选提交CI，再创建 `v1.7.0` tag/Release，上传 `OPPO-Earbuds-Mac-Controller-v1.7.0-macOS.dmg`、`BudsBar-1.7.0.zip`、`appcast.xml`，以 `docs/RELEASE_NOTES_v1.7.0.md` 为发布说明并移除候选限定。读取公开 Release 资产及 `releases/latest/download/appcast.xml` 确认链接有效，再将README下载地址和`install.sh`中的VERSION、URL、注释切到1.7.0，并同步安装测试fixture版本。
+只在本机使用 Sparkle 2.9.6 的专用 Keychain 账户 `com.aniketbudhwani.budsbar.updates` 签名。`Resources/SparklePublicKey.txt` 仅保存公钥；私钥由维护者在仓库外备份，不能提交、写入 CI、诊断或安装包。备份未确认时不要公开发布。保留 `com.aniketbudhwani.budsbar`、正式 feed、公钥、macOS 26 最低要求和既有 ad-hoc 签名。
 
-准备期间安装脚本与README下载地址固定指向已公开的 v1.6.0 资产，不使用尚未存在的 v1.7.0 下载链接。候选源码推送、生成本地签名资产、安装、真实配置与公开发布是不同动作；准备完成不会让正式客户端发现 1.7.0。保留Bundle ID、公钥、正式feed、macOS26最低要求及ad-hoc签名体系。
+## 选择候选源码与保留两版资产
+
+脚本只支持精确版本 `1.7.0` 和 `1.8.0`。两个 `Resources/Info.plist` 版本字段必须与参数一致，准备和复核都会检查。1.8 源码不能用 1.7 参数重新贴标签；需要复核或重建 1.7 时，使用对应的 1.7 源码目录。1.7 候选说明保留在 `docs/RELEASE_NOTES_v1.7.0.md`，1.8 使用 `docs/RELEASE_NOTES_v1.8.0.md`。
+
+| 版本 | 匹配源码中的版本字段 | 本地资产目录 | App Intents 元数据 |
+|---|---|---|---|
+| 1.7.0 | 两字段均为 1.7.0 | `dist/v1.7.0/` | 不要求 1.8 动作 |
+| 1.8.0 | 两字段均为 1.8.0 | `dist/v1.8.0/` | 实际 ZIP 和 DMG 中的 App 均须通过共享 bundle 验证器 |
+
+确认待发布源码已提交、工作树干净，记录完整候选 SHA。准备脚本拒绝覆盖已存在的版本目录；不要删除原 1.7 资产来复用目录。若 1.7 源码修正需要新候选，在独立匹配源码目录生成并记录新 SHA，与旧资产分别保留。当前开发工作树的未完成并行改动不得混入正式候选。
+
+## 软件回归与打包
+
+由主代理顺序执行并保留每条命令的终态日志；不并行启动多个 Swift 构建。旧七条验证链保留：
+
+```bash
+swift build
+swift test
+swift test -c release
+python3 -m unittest discover -s Tests/ReleaseTests -v
+bash build.sh debug
+bash scripts/verify-app-bundle.sh
+bash scripts/test-update-signatures.sh
+```
+
+保留协议拆包/粘包、长 EQ 帧、队列节流、旧回调、Free4/T500 样本、HUD、低电量、系统电量和更新配置回归。追加 T17 场景/EQ/迁移及 T18 Intent/音频/诊断用例，不把跳过、隔离假对象或语法解析写成真实系统验收。原生 fixture 覆盖正常、等待、错误、离线和小屏状态；键盘、VoiceOver、长中文/英文名称、减少动态效果/透明度、增加对比度需各自有证据。记录 100 次窗口/请求循环资源释放及事件环/导出上限。精确候选 SHA 的 CI 与本地结果分开记录。
+
+从匹配源码目录准备、复核对应版本：
+
+```bash
+# 1.7 源码目录：
+bash scripts/prepare-release.sh 1.7.0
+bash scripts/verify-release.sh 1.7.0 dist/v1.7.0
+
+# 1.8 源码目录：
+bash scripts/prepare-release.sh 1.8.0
+bash scripts/verify-release.sh 1.8.0 dist/v1.8.0
+```
+
+准备脚本在本地构建 Release App，生成 `BudsBar-<版本>.zip`、`OPPO-Earbuds-Mac-Controller-v<版本>-macOS.dmg` 和 `appcast.xml`，不会安装、启动、打 tag 或上传。它拒绝测试 feed、公钥覆盖和测试更新构建，核对本机 Keychain 公钥后签名。
+
+复核检查 appcast 的单条版本、正式下载路径、ZIP 字节长度及签名，验证 ZIP/App/DMG 与正式公钥一致；ZIP 解包与只读挂载 DMG 后的实际 App 都交给 `verify-app-bundle.sh --require-updater`。1.8 的 bundle 验证必须拒绝缺失或不匹配的真实 App Intents 元数据；类型和元数据由实际编译器/工具生成，不手写、不以一个空目录冒充动作发现。不要修改签名后的 ZIP 或 appcast。元数据存在仍不能代替安装后的搜索、冷启动或 Sparkle 升级发现。
+
+## 两版统一实机与系统验收
+
+当前用户将实机验收安排在两版软件开发末期。执行前记录候选 SHA、版本、实际固件、Mac/macOS、鼠标/触控板、可用输入设备，并备份 EQ 与系统默认输入/输出。结束由用户确认恢复；真实 App 安装、耳机设置和默认音频写入按对应授权执行。
+
+- **v1.7 场景与 EQ：** H01…09 覆盖连接/合盒/睡眠、典型场景各 10 次、取消和断连、外部曲线变化、保存导入导出、离线草稿、菜单栏及旧快捷入口。失败保留已完成项，无自动回滚、额外 SET 或重连补发。手机不可用时只记录模拟冲突证据。
+- **v1.8 快捷指令：** I-G1…6 分别记录真实 Release App 安装后的系统搜索发现、唯一主应用服务、冷启动/前台续接、权限拒绝/未知、安装与 Sparkle 升级后的旧场景 UUID，以及与 UI 相同的真实失败/取消终态。H10 检查暖/冷启动和取消。四动作及主动专注、游戏串联已有应用、主动电量查询见 `docs/SHORTCUTS.md`；先创建真实场景，再选择实体。
+- **v1.8 Mac 音频：** 默认关闭；启用只枚举/监听。用户明确选择可用输入和耳机输出，应用后按输入→确认→输出→确认执行，只改 default input/output。H11…12 检查实际路由、部分完成、条件恢复、设备离线和外部改动；关闭或重启不自动恢复，不抢回外部修改。没有第二个输入就把双输入切换标为未测。在固定输入的会议/录音应用内部核对设备，不录音验证。
+- **诊断与共享 UI：** 三层状态不把播放与控制混为一谈，缓存不补观察时间，导出预览与实际文件一致，原始追踪不进入普通导出。H13 检查物理键盘、VoiceOver、系统偏好和窗口尺寸。
+- **性能与时限：** 与 1.6 同环境记录 CPU、内存和能耗；物理操作 P95 ≤100 ms 是验收目标，非当前测量结果。3 秒发送确认、5 秒跳过鲜度、15 秒整次场景上限须校准并记录，不以假对象时钟冒充真机耗时。
+
+## 安装、Sparkle、回退与数据
+
+H14 使用隔离环境完成 1.6→1.7→1.8 安装与 Sparkle 更新，分别记录下载、签名验证、替换、重启、权限和控制结果。更新可能再次请求蓝牙授权；允许后还须检查实际控制。1.8 升级后旧快捷指令继续按 UUID 解析，场景改名不失效，删除返回明确错误。
+
+旧 `localEqualizerSchemes` 键不删除，新库不得被损坏/未来版本解析降格覆盖；新库与原始数据保留，损坏进入只读恢复。先导出 EQ JSON，再做回退/重新升级；1.6 只读取保留的旧数据，不承诺理解新版库，也不自动双向同步。音频偏好独立，路由 receipt、pending 和场景永久 active 标记不持久化；重启不自动执行未完成设置或恢复路由。
+
+安装器默认 `/Applications`，也支持 `sh install.sh <安装目录>`。它先验证完整新包和同卷暂存副本，保留旧 App 后替换，失败保护或恢复旧 App；不读写方案库，迁移由新版 App 首次启动完成。安装故障 fixture 只用临时目录及工具 stub，不替代真实更新和权限验收。
+
+## 公开发布与下载链接
+
+P0 未通过时不发布空系统入口。音频或诊断 P1 专项未测/未过时，公开候选需整体关闭相应模块，不能把本次完整软件实施删成空按钮。候选、实机和精确 SHA CI 全部按证据范围记录；未测项不标通过。
+
+只有对应门禁通过且公开发布获授权后，才创建对应 tag/Release、上传三项正式资产，更新对应候选说明及介绍中的待验收限定。随后从公开 Release 读取实际资产、检查 `releases/latest/download/appcast.xml`，确认下载与版本一致，才更新 README 的下载地址及 `install.sh` 的 VERSION、URL、注释和安装 fixture。当前这些公开下载地址保持 1.6.0，不提前指向不存在的 1.7/1.8 资产。
+
+本地提交、推送、签名候选、真实安装/配置、公开发布是不同阶段。准备脚本成功只代表本地资产通过该次验证，不代表正式客户端已发现新版本，也不代表硬件/系统门禁通过。

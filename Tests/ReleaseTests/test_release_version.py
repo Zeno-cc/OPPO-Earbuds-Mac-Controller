@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class ReleaseVersionTests(unittest.TestCase):
     def test_unsupported_versions_fail_before_build_or_signing(self):
         for script in ("prepare-release.sh", "verify-release.sh"):
-            for version in ("1.6.0", "1.8.0"):
+            for version in ("1.6.0", "1.9.0"):
                 with self.subTest(script=script, version=version):
                     result = subprocess.run(["bash", str(ROOT / "scripts" / script), version],
                                             capture_output=True, text=True)
@@ -21,12 +21,19 @@ class ReleaseVersionTests(unittest.TestCase):
 
     def test_current_version_requires_actual_assets(self):
         with tempfile.TemporaryDirectory() as directory:
-            result = subprocess.run(["bash", str(ROOT / "scripts/verify-release.sh"), "1.7.0", directory],
+            result = subprocess.run(["bash", str(ROOT / "scripts/verify-release.sh"), "1.8.0", directory],
                                     capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
         self.assertIn("Missing release asset", result.stderr)
+        # Supported old assets need old source. Refuse before signing/building instead of relabelling 1.8.
+        for script in ("prepare-release.sh", "verify-release.sh"):
+            with self.subTest(script=script, source_version="1.8.0", requested_version="1.7.0"):
+                old = subprocess.run(["bash", str(ROOT / "scripts" / script), "1.7.0"],
+                                     capture_output=True, text=True)
+                self.assertEqual(old.returncode, 1, old.stdout + old.stderr)
+                self.assertIn("Candidate CFBundleVersion must be 1.7.0", old.stderr)
 
-    def verify_identity_fixture(self, dmg_key):
+    def verify_identity_fixture(self, dmg_key, version="1.8.0"):
         """Real release verifier/plists/ZIP/XML; native signing and mount are stubbed."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -39,17 +46,18 @@ class ReleaseVersionTests(unittest.TestCase):
             key = (ROOT / "Resources/SparklePublicKey.txt").read_text().strip()
             (resources / "SparklePublicKey.txt").write_text(key)
             info = plistlib.loads((ROOT / "Resources/Info.plist").read_bytes())
-            info.update(CFBundleVersion="1.7.0", CFBundleShortVersionString="1.7.0", SUPublicEDKey=key)
-            archive = assets / "BudsBar-1.7.0.zip"
+            info.update(CFBundleVersion=version, CFBundleShortVersionString=version, SUPublicEDKey=key)
+            (resources / "Info.plist").write_bytes(plistlib.dumps(info))
+            archive = assets / f"BudsBar-{version}.zip"
             with zipfile.ZipFile(archive, "w") as zipped:
                 zipped.writestr("OPPO Earbuds Mac Controller.app/Contents/Info.plist", plistlib.dumps(info))
             feed = assets / "appcast.xml"
             feed.write_text(f'''<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
-<sparkle:version>1.7.0</sparkle:version>
-<enclosure url="https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.7.0/BudsBar-1.7.0.zip"
+<sparkle:version>{version}</sparkle:version>
+<enclosure url="https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v{version}/BudsBar-{version}.zip"
 length="{archive.stat().st_size}" sparkle:edSignature="fixture-signature"/>
 </item></channel></rss>''')
-            (assets / "OPPO-Earbuds-Mac-Controller-v1.7.0-macOS.dmg").write_text("fixture image")
+            (assets / f"OPPO-Earbuds-Mac-Controller-v{version}-macOS.dmg").write_text("fixture image")
             dmg_info = dict(info, SUPublicEDKey=dmg_key)
             dmg_source = root / "dmg-Info.plist"
             dmg_source.write_bytes(plistlib.dumps(dmg_info))
@@ -62,7 +70,12 @@ length="{archive.stat().st_size}" sparkle:edSignature="fixture-signature"/>
             sign.write_text("#!/bin/sh\nexit 0\n")
             sign.chmod(0o755)
             # This isolates release-level key comparison from native bundle/signature tests.
-            (scripts / "verify-app-bundle.sh").write_text("#!/bin/bash\nexit 0\n")
+            bundle_calls = root / "bundle-calls.txt"
+            (scripts / "verify-app-bundle.sh").write_text(
+                '#!/bin/bash\nset -eu\n'
+                '[[ "$2" == --require-updater ]]\n'
+                '/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$1/Contents/Info.plist" >> "'
+                + str(bundle_calls) + '"\n')
             mount = tools / "hdiutil"
             mount.write_text('''#!/bin/sh
 set -eu
@@ -76,22 +89,29 @@ fi
             verifier = scripts / "verify-release.sh"
             verifier.write_text((ROOT / "scripts/verify-release.sh").read_text().replace(
                 "/usr/bin/hdiutil", '"' + str(mount) + '"'))
-            return subprocess.run(["bash", str(verifier), "1.7.0", str(assets)],
-                                  capture_output=True, text=True)
+            result = subprocess.run(["bash", str(verifier), version, str(assets)],
+                                    capture_output=True, text=True)
+            # Both actual extracted ZIP and mounted DMG Apps reach the shared bundle validator.
+            self.assertEqual(bundle_calls.read_text().splitlines(), [version, version], result.stdout + result.stderr)
+            return result
 
     def test_dmg_and_signed_zip_require_the_same_production_public_key(self):
         production = (ROOT / "Resources/SparklePublicKey.txt").read_text().strip()
         different = base64.b64encode(bytes([1]) * 32).decode()
         self.assertNotEqual(different, production)
-        result = self.verify_identity_fixture(different)
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("DMG public key does not match", result.stderr)
+        for version in ("1.7.0", "1.8.0"):
+            with self.subTest(version=version):
+                result = self.verify_identity_fixture(different, version)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("DMG public key does not match", result.stderr)
 
     def test_matching_dmg_and_zip_identity_passes_fixture_verification(self):
         production = (ROOT / "Resources/SparklePublicKey.txt").read_text().strip()
-        result = self.verify_identity_fixture(production)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Release DMG, signed ZIP and signed appcast verified.", result.stdout)
+        for version in ("1.7.0", "1.8.0"):
+            with self.subTest(version=version):
+                result = self.verify_identity_fixture(production, version)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("Release DMG, signed ZIP and signed appcast verified.", result.stdout)
 
 
 if __name__ == "__main__":

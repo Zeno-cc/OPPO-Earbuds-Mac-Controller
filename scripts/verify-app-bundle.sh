@@ -10,6 +10,9 @@ read_plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1"; }
 for KEY in CFBundleShortVersionString CFBundleVersion; do
     [[ "$(read_plist "$PLIST" "$KEY")" == "$(read_plist "$ROOT/Resources/Info.plist" "$KEY")" ]] || fail "$KEY mismatch"
 done
+if [[ "$(read_plist "$PLIST" CFBundleShortVersionString)" == 1.8.0 ]]; then
+    python3 "$ROOT/scripts/verify-intent-metadata.py" "$APP/Contents/Resources"
+fi
 [[ "$(read_plist "$PLIST" CFBundleIdentifier)" == com.aniketbudhwani.budsbar ]] || fail "bundle ID changed"
 [[ "$(read_plist "$PLIST" LSMinimumSystemVersion)" == 26.0 ]] || fail "macOS target changed"
 [[ "$(read_plist "$PLIST" CFBundleExecutable)" == BudsBar ]] || fail "executable changed"

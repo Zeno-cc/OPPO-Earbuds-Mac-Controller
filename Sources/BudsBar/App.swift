@@ -1,6 +1,8 @@
 import AppKit
 import BudsCore
 import SwiftUI
+import CoreBluetooth
+import Observation
 
 /// Draws the compact two-line battery text independently of `NSStatusBarButtonCell`.
 ///
@@ -100,6 +102,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private lazy var sceneCoordinator = SceneCoordinator(service: commandService,
         profile: { [buds] in buds.supportsCustomEqualizer ? .encoAir5Pro : nil })
     private lazy var sceneEditorPanelController = SceneEditorPanelController(buds: buds, coordinator: sceneCoordinator)
+    private let audioRoutes = AudioRouteCoordinator()
+    private lazy var audioRoutePanel = AudioRoutePanelController(coordinator: audioRoutes)
+    private lazy var diagnostics = DiagnosticStore(provider: { [weak self] in
+        self?.diagnosticStateInput() ?? DiagnosticStateInput()
+    })
+    private lazy var diagnosticPanel = DiagnosticPanelController(store: diagnostics,
+        retryControl: { [weak self] in self?.buds.retryControlConnection() },
+        refreshInformation: { [weak self] in _ = self?.buds.refreshDeviceInformation() },
+        retryRequest: { [weak self] id in self?.retryDiagnosticRequest(id) },
+        canRetryRequest: { [weak self] id in self?.canRetryDiagnosticRequest(id) ?? false })
+    private lazy var intentExecutor = EarbudsIntentExecutor(service: commandService, scenes: sceneCoordinator,
+        permission: Self.intentPermission,
+        status: { [weak self] in self?.intentStatus() ?? EarbudsStatusSnapshot() },
+        refreshStatus: { [weak self] in await self?.refreshIntentStatus() ?? .unavailable })
+    private var diagnosticObservationToken: UUID?
+    private var diagnosticRequestToken: UUID?
+    private var diagnosticSceneToken: UUID?
+    private var diagnosticDeviceAddress: String?
+    private var diagnosticDeviceID: UUID?
+    private var observationDates = IntentObservationDates(date: Date(), uptime: ProcessInfo.processInfo.systemUptime)
     private lazy var quickControlMenu = QuickControlMenu(buds: buds, scenes: sceneCoordinator,
         applyScene: { [weak self] scene in self?.applyScene(scene, source: "quickMenu") },
         manageScenes: { [weak self] in self?.showSceneEditor() })
@@ -142,6 +164,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        EarbudsIntentRuntime.shared.clear()
+        if let token = diagnosticObservationToken { commandService.removeObserver(token) }
+        if let token = diagnosticRequestToken { commandService.removeRequestObserver(token) }
+        if let token = diagnosticSceneToken { sceneCoordinator.removeRunObserver(token) }
+        let audioRoutes = audioRoutes
+        Task { await audioRoutes.shutdown() }
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
         }
@@ -156,6 +184,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         _ = commandService
+        EarbudsIntentRuntime.shared.configure(executor: intentExecutor)
+        observeSceneLibrary()
+        diagnosticObservationToken = commandService.observe { [weak self] _ in self?.diagnostics.refreshFromProvider() }
+        diagnosticRequestToken = commandService.observeRequests { [weak self] source, acceptedAt, receipt in
+            self?.diagnostics.recordCommand(receipt: receipt, source: source, acceptedAt: acceptedAt)
+        }
+        diagnosticSceneToken = sceneCoordinator.observeRuns { [weak self] state in self?.diagnostics.record(state) }
+        Task { await audioRoutes.startIfEnabled() }
+        buds.onMacAudioRequested = { [weak self] in
+            guard let self else { return }
+            self.popover.performClose(nil)
+            self.audioRoutePanel.show()
+        }
+        buds.onDiagnosticsRequested = { [weak self] in
+            guard let self else { return }
+            self.popover.performClose(nil)
+            self.diagnostics.refreshFromProvider()
+            self.diagnosticPanel.show()
+        }
         Task {
             do { try await sceneCoordinator.reload() }
             catch { NSLog("Scene library is unavailable: %@", error.localizedDescription) }
@@ -231,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard let self else { return }
             self.syncDockIcon()
             self.syncStatusItem()
+            self.diagnostics.refreshFromProvider()
             if Date() < self.stabilizingAfterWakeUntil {
                 self.hudCoordinator.stabilize(with: self.connectionObservation)
             } else {
@@ -252,16 +300,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
-            self.stabilizingAfterWakeUntil = Date().addingTimeInterval(1)
-            // `systemUptime` stops while the Mac sleeps, so a press from before the sleep
-            // would otherwise still look fresh. Nothing armed before a wake should fire.
-            self.buds.cancelQuickIntent()
-            self.hudCoordinator.stabilize(with: self.connectionObservation)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            MainActor.assumeIsolated {
                 guard let self else { return }
-                self.buds.refreshConnectionState()
+                self.reanchorObservationDatesAfterWake()
+                self.stabilizingAfterWakeUntil = Date().addingTimeInterval(1)
+                // `systemUptime` stops while the Mac sleeps, so a press from before the sleep
+                // would otherwise still look fresh. Nothing armed before a wake should fire.
+                self.buds.cancelQuickIntent()
                 self.hudCoordinator.stabilize(with: self.connectionObservation)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    guard let self else { return }
+                    self.buds.refreshConnectionState()
+                    self.hudCoordinator.stabilize(with: self.connectionObservation)
+                }
             }
         }
         syncDockIcon()
@@ -273,6 +324,131 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func showSceneEditor() {
         popover.performClose(nil)
         sceneEditorPanelController.show()
+    }
+
+    private static func intentPermission() -> IntentBluetoothPermission {
+        switch CBManager.authorization {
+        case .allowedAlways: return .allowed
+        case .denied: return .denied
+        case .restricted: return .restricted
+        case .notDetermined: return .notDetermined
+        @unknown default: return .notDetermined
+        }
+    }
+
+    private func observeSceneLibrary() {
+        withObservationTracking { _ = sceneCoordinator.scenes } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                EarbudsIntentRuntime.shared.sceneLibraryDidChange()
+                self.observeSceneLibrary()
+            }
+        }
+    }
+
+    private func observationDate(_ time: TimeInterval) -> Date? {
+        observationDates.date(for: time)
+    }
+
+    private func reanchorObservationDatesAfterWake() {
+        let observation = commandService.observation
+        var times = observation?.features.values.map(\.observedAt) ?? []
+        times += observation?.state.batteryObservations.values.map(\.observedAt) ?? []
+        times += buds.systemBatteryObservations.values.map(\.observedAt)
+        if let time = buds.deviceInformationObservedAt { times.append(time) }
+        observationDates.wake(date: Date(), uptime: ProcessInfo.processInfo.systemUptime, retaining: times)
+    }
+
+    private func intentStatus() -> EarbudsStatusSnapshot {
+        var fallback = EarbudsStatusBattery()
+        for (slot, sample) in buds.systemBatteryObservations {
+            let field = EarbudsStatusField<Int>(value: sample.reading?.level, source: .systemBattery,
+                                               asOf: observationDate(sample.observedAt))
+            switch slot {
+            case .left: fallback.left = field
+            case .right: fallback.right = field
+            case .enclosure: fallback.enclosure = field
+            case .combined: fallback.combined = field
+            }
+        }
+        var firmware = EarbudsStatusField<String>.unknown
+        if case .ready(let information) = buds.deviceInformationFeature,
+           information.firmwareVersion.source == .remoteQuery {
+            firmware = .init(value: information.firmwareVersion.value, source: .remoteQuery,
+                asOf: buds.deviceInformationObservedAt.flatMap(observationDate))
+        }
+        return EarbudsStatusSnapshot.project(observation: commandService.observation,
+            dateForObservation: observationDate, systemBattery: fallback, firmware: firmware)
+    }
+
+    private func refreshIntentStatus() async -> EarbudsStatusRefreshOutcome {
+        var expected: Set<IntentReadFeature> = []
+        if buds.currentProtocolProfile.initialSyncPlan.contains(.battery) { expected.insert(.battery) }
+        if buds.supportsEqualizer { expected.insert(.equalizer) }
+        if buds.supportsGameMode { expected.insert(.gameMode) }
+        if buds.supportsDeviceInformation { expected.insert(.information) }
+        let readback = IntentStatusReadback(service: commandService, expected: expected,
+            informationObservedAt: { [buds] in buds.deviceInformationObservedAt })
+        return await readback.refresh { [buds] in
+            buds.refreshBattery(force: true)
+            buds.refreshSoundFeatures(force: true)
+            if buds.supportsDeviceInformation { _ = buds.refreshDeviceInformation() }
+        }
+    }
+
+    private func diagnosticStateInput() -> DiagnosticStateInput {
+        if diagnosticDeviceAddress != buds.selectedDeviceAddress {
+            diagnosticDeviceAddress = buds.selectedDeviceAddress
+            diagnosticDeviceID = buds.selectedDeviceAddress == nil ? nil : UUID()
+        }
+        var readings: [DiagnosticBatteryInput] = []
+        for slot in DiagnosticBatterySlot.allCases {
+            let kind = BatteryPresentation.Kind(rawValue: slot.rawValue)!
+            let vendorSlot: BudsProtocol.BatterySlot? = {
+                switch slot { case .left: return .left; case .right: return .right
+                case .enclosure: return .enclosure; case .combined: return nil }
+            }()
+            let vendor = vendorSlot.flatMap { buds.batteryObservations[$0] }
+            let system = buds.systemBatteryObservations[kind]
+            if let vendor, vendor.reading?.level != nil {
+                readings.append(DiagnosticBatteryInput(slot: slot, reading: vendor.reading,
+                    source: .report, observedAt: vendor.observedAt))
+            } else if let system {
+                readings.append(DiagnosticBatteryInput(slot: slot, reading: system.reading,
+                    source: .systemBattery, observedAt: system.observedAt))
+            } else if let vendor {
+                readings.append(DiagnosticBatteryInput(slot: slot, reading: vendor.reading,
+                    source: .report, observedAt: vendor.observedAt))
+            }
+        }
+        return DiagnosticStateInput(deviceID: diagnosticDeviceID, profile: buds.currentProtocolProfile,
+            systemBluetooth: buds.systemBluetoothConnected.map { $0 ? .ready : .disconnected } ?? .unknown,
+            observation: commandService.observation, battery: readings,
+            information: buds.deviceInformationFeature, informationRefresh: buds.deviceInformationRefresh,
+            informationObservedAt: buds.deviceInformationObservedAt)
+    }
+
+    private func canRetryDiagnosticRequest(_ id: UUID) -> Bool {
+        if let state = sceneCoordinator.status, state.requestID == id {
+            return state.phase.isTerminal && state.phase != .completed && !sceneCoordinator.isRunning
+        }
+        return diagnosticRetryCommand(id) != nil && !commandService.isWriteBusy
+    }
+
+    private func diagnosticRetryCommand(_ id: UUID) -> BudsCommand? {
+        guard let observation = commandService.observation, observation.connectionState == .ready,
+              let operation = observation.state.operations.values.first(where: { $0.requestID == id }),
+              [.differentState, .timedOut, .sendFailed].contains(operation.phase) else { return nil }
+        return BudsCommand.diagnosticRetry(for: operation.target)
+    }
+
+    private func retryDiagnosticRequest(_ id: UUID) {
+        if let state = sceneCoordinator.status, state.requestID == id,
+           let scene = sceneCoordinator.scenes.first(where: { $0.id == state.sceneID }) {
+            _ = sceneCoordinator.apply(scene, source: "diagnostics")
+        } else if let command = diagnosticRetryCommand(id) {
+            _ = commandService.submit(command, source: "diagnostics")
+        }
     }
 
     private func applyScene(_ scene: SceneDefinition, source: String) {

@@ -4,7 +4,7 @@ struct WhatsNewView: View {
     /// One width for every release panel, so the copy wraps predictably instead of being
     /// squeezed into a fixed window height.
     static let contentWidth: CGFloat = 400
-    static let version = "1.7"
+    static let version = "1.8"
     static let title = "v\(version) 新功能"
 
     let dismiss: () -> Void
@@ -16,15 +16,15 @@ struct WhatsNewView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(Self.title)
                         .font(.title2.weight(.semibold))
-                    Text("常用场景，个人 EQ")
+                    Text("耳机场景，Mac 工作流")
                         .foregroundStyle(.secondary)
                 }
             }
 
-            feature("一键场景", symbol: "slider.horizontal.3", detail: "组合降噪、EQ 和游戏模式，每项可保持；收藏场景随手应用。")
-            feature("逐项确认", symbol: "checkmark.circle", detail: "EQ、降噪、游戏模式按顺序确认；失败停下并保留已完成结果。")
-            feature("个人 EQ 方案", symbol: "internaldrive", detail: "在 Mac 上管理方案，预览导入并导出分享；保存本地不会自动写入耳机。")
-            feature("保留编辑草稿", symbol: "square.and.pencil", detail: "耳机曲线变化时先保留草稿，由你决定载入、另存或核对后提交。")
+            feature("快捷指令", symbol: "command", detail: "应用已有场景、设置降噪或游戏模式、查看状态；设置等待真实结果。候选版系统发现与升级待验收。")
+            feature("Mac 音频搭配", symbol: "speaker.wave.2", detail: "默认关闭；明确选择输入与输出后才应用。恢复跳过外部已改的字段，实际设备切换待验收。")
+            feature("连接诊断", symbol: "stethoscope", detail: "分别查看蓝牙、控制通道和有效数据；先预览脱敏 JSON，再选择文件去向。")
+            feature("场景与个人 EQ", symbol: "slider.horizontal.3", detail: "保留逐项确认、本地方案交换和草稿保护；部分完成会说明，重连不补发。")
 
             HStack {
                 Spacer()

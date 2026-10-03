@@ -1,7 +1,7 @@
 import BudsCore
 
 struct BatteryPresentation: Equatable {
-    enum Kind: String, Equatable {
+    enum Kind: String, Hashable {
         case left
         case right
         case combined

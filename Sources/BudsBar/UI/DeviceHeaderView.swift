@@ -205,6 +205,17 @@ private struct MoreOptionsView: View {
                     }
                 }
 
+                inspectorGroup("Mac 工作流") {
+                    Button { buds.onMacAudioRequested?() } label: {
+                        Label("Mac 音频", systemImage: "speaker.wave.2")
+                    }
+                    .buttonStyle(.borderless)
+                    Button { buds.onDiagnosticsRequested?() } label: {
+                        Label("连接诊断", systemImage: "stethoscope")
+                    }
+                    .buttonStyle(.borderless)
+                }
+
                 inspectorGroup("偏好") {
                     settingRow("显示 Dock 图标", isOn: Binding(
                         get: { buds.dockIconEnabled },

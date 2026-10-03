@@ -12,12 +12,13 @@ import BudsCore
         func send(_ bytes: [UInt8]) -> Bool { false }
     }
 
-    @Test func firstEntryOwnsIntroductionNextEntryCanOpenControls() throws {
+    @Test(arguments: ["1.6", "1.7"])
+    func firstEntryOwnsIntroductionNextEntryCanOpenControls(previousVersion: String) throws {
         let suite = "IntroductionRouting.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
-        settings.markWhatsNewSeen(version: "1.6")
+        settings.markWhatsNewSeen(version: previousVersion)
         let session = EarbudsSession(profile: .encoAir5Pro, transport: Transport())
         let buds = Buds(session: session, now: { 0 }, scheduleTimeout: { _,_ in }, settings: settings)
         var introductions = 0
@@ -26,8 +27,8 @@ import BudsCore
         buds.onQuickActionFeedbackDismissed = { feedbackDismissals += 1 }
         #expect(buds.panelWillOpen())
         #expect(introductions == 1)
-        #expect(WhatsNewView.version == "1.7")
-        #expect(settings.hasSeenWhatsNew(version: "1.7"))
+        #expect(WhatsNewView.version == "1.8")
+        #expect(settings.hasSeenWhatsNew(version: "1.8"))
         #expect(!buds.panelWillOpen())
         #expect(introductions == 1)
         #expect(feedbackDismissals == 2)

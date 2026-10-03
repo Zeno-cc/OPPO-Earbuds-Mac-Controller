@@ -27,6 +27,8 @@ final class Buds: NSObject {
     /// Guards the one-shot background lookup in `syncName`; cleared on a new link.
     private var hasReadDisplayName = false
     var isConnected = false
+    /// The system's baseband reading, independent of control traffic and UI connection grace.
+    var systemBluetoothConnected: Bool?
     /// True once the vendor control channel is open — noise control needs it.
     var isControlChannelOpen = false
     var battery = Battery()
@@ -35,6 +37,7 @@ final class Buds: NSObject {
     var connectionGeneration: UInt64 = 0
     var deviceInformationFeature: FeatureState<DeviceInformation> = .unknown
     var deviceInformationRefresh: DeviceInformationRefreshState = .idle
+    var deviceInformationObservedAt: TimeInterval?
     var equalizerFeature: FeatureState<EQPreset> = .unknown
     var customEqualizerFeature: FeatureState<[CustomEqualizer]> = .unknown
     var gameModeFeature: FeatureState<Bool> = .unknown
@@ -49,6 +52,8 @@ final class Buds: NSObject {
     /// vendor channel has not reported a per-bud value; macOS may expose only one aggregate
     /// headset percentage on the audio link.
     var systemBattery = Battery()
+    /// Acquisition times for actual macOS readings, independent of vendor reports.
+    var systemBatteryObservations: [BatteryPresentation.Kind: BatterySlotObservation] = [:]
     var placement = Placement()
     var mode: NoiseMode?
     /// How hard noise cancellation is working. nil before the first report or when the
@@ -187,6 +192,9 @@ final class Buds: NSObject {
     /// a SwiftUI sheet because the controller UI itself lives inside an `NSPopover`.
     var onWhatsNewRequested: (() -> Void)?
     var onCustomEqualizerRequested: (() -> Void)?
+    var onMacAudioRequested: (() -> Void)?
+    var onDiagnosticsRequested: (() -> Void)?
+    var currentProtocolProfile: BudsProtocol.Profile { protocolProfile }
 
     typealias Battery = EarbudsBatteryState
 
@@ -266,6 +274,7 @@ final class Buds: NSObject {
     /// two-second IOBluetooth poll cannot erase it with the same stale empty wrapper that
     /// made the fallback necessary.
     private var accessoryBattery: Int?
+    private var accessoryBatteryObservedAt: TimeInterval?
     private var isAccessoryBatteryRequestInFlight = false
     private var lastAccessoryBatteryRequestAt = Date.distantPast
     private var lastVendorBatteryRequestAt = Date.distantPast
@@ -478,6 +487,7 @@ final class Buds: NSObject {
         name = next.name ?? Self.fallbackName
         hasReadDisplayName = false
         isConnected = false
+        systemBluetoothConnected = nil
         isSwitchedOff = false
         didFailUserConnect = false
         linkAssertedUntil = .distantPast
@@ -487,6 +497,7 @@ final class Buds: NSObject {
         batteryObservations = [:]
         deviceInformationFeature = .unknown
         deviceInformationRefresh = .idle
+        deviceInformationObservedAt = nil
         equalizerFeature = .unknown
         customEqualizerFeature = .unknown
         gameModeFeature = .unknown
@@ -498,8 +509,10 @@ final class Buds: NSObject {
         soundRefresh = [:]
         unknownEqualizerMode = nil
         systemBattery = Battery()
+        systemBatteryObservations.removeAll()
         batteryNotificationCoordinator.reset()
         accessoryBattery = nil
+        accessoryBatteryObservedAt = nil
         lastAccessoryBatteryRequestAt = .distantPast
         lastVendorBatteryRequestAt = .distantPast
         lastSoundFeatureRequestAt = .distantPast
@@ -715,6 +728,8 @@ final class Buds: NSObject {
 
     func refreshConnectionState() {
         syncName()
+        let systemConnected = device?.isConnected()
+        systemBluetoothConnected = systemConnected
         // A live stream outranks everything else. `isConnected()` under-reports badly — it
         // goes false while the headset link is plainly still up, because the audio side holds
         // its own reference to a device this process has stopped connecting to — and the
@@ -728,7 +743,7 @@ final class Buds: NSObject {
         let connected = !isSwitchedOff
             && (isStreamLive
                 || isControlChannelOpen
-                || (device?.isConnected() ?? false)
+                || (systemConnected ?? false)
                 || Date() < linkAssertedUntil)
         if connected != isConnected {
             AppLogger.bluetooth.debug(
@@ -758,8 +773,10 @@ final class Buds: NSObject {
             // are immediately re-reported when either bud is active again.
             battery = Battery(left: nil, right: nil, enclosure: battery.enclosure, combined: nil)
             systemBattery = Battery()
+            systemBatteryObservations.removeAll()
             batteryNotificationCoordinator.reset()
             accessoryBattery = nil
+            accessoryBatteryObservedAt = nil
             lastAccessoryBatteryRequestAt = .distantPast
             placement = Placement()
             mode = nil
@@ -814,8 +831,21 @@ final class Buds: NSObject {
             || next.combined?.level != nil
         if runtimeHasHeadsetBattery {
             accessoryBattery = nil
+            accessoryBatteryObservedAt = nil
         } else {
             next.combined = accessoryBattery.map { BatteryReading(level: $0) }
+        }
+
+        let readAt = ProcessInfo.processInfo.systemUptime
+        for (slot, reading) in [(BatteryPresentation.Kind.left, next.left), (.right, next.right),
+                                (.enclosure, next.enclosure), (.combined, next.combined)] {
+            // Reusing the existing accessory result is not a new pmset observation.
+            let observedAt = slot == .combined && !runtimeHasHeadsetBattery
+                ? accessoryBatteryObservedAt : readAt
+            if let reading, let observedAt {
+                systemBatteryObservations[slot] = BatterySlotObservation(
+                    reading: reading, generation: connectionGeneration, observedAt: observedAt)
+            } else { systemBatteryObservations.removeValue(forKey: slot) }
         }
 
         if next != systemBattery {
@@ -855,6 +885,7 @@ final class Buds: NSObject {
                 self.isAccessoryBatteryRequestInFlight = false
                 guard self.isConnected, self.selectedDeviceAddress == address else { return }
                 self.accessoryBattery = value
+                self.accessoryBatteryObservedAt = value == nil ? nil : ProcessInfo.processInfo.systemUptime
                 // Compose the fresh aggregate with any case value immediately; do not make
                 // the user wait for the next two-second UI poll.
                 self.refreshSystemBattery()
@@ -932,6 +963,9 @@ final class Buds: NSObject {
         connectionGeneration = next.connectionGeneration
         batteryFeature = next.batteryFeature
         deviceInformationFeature = next.deviceInformationFeature
+        if next.deviceInformationRefresh == .succeeded && deviceInformationRefresh != .succeeded {
+            deviceInformationObservedAt = ProcessInfo.processInfo.systemUptime
+        }
         deviceInformationRefresh = next.deviceInformationRefresh
         equalizerFeature = next.equalizerFeature
         customEqualizerFeature = next.customEqualizerFeature
@@ -1240,6 +1274,12 @@ final class Buds: NSObject {
 
     func refreshCustomEqualizer() {
         _ = earbudsSession?.refreshCustomEqualizer()
+    }
+
+    /// Explicit diagnostic retry of the vendor channel; does not change the audio link.
+    func retryControlConnection() {
+        guard isConnected, !isSwitchedOff, !isControlChannelOpen else { return }
+        openControlChannel()
     }
 
     func applyCustomEqualizer(_ baseline: CustomEqualizer, gains: [Int8]) -> Bool {

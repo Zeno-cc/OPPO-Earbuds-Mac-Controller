@@ -2,9 +2,17 @@
 # Recheck one locally prepared release with the production Keychain identity.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-VERSION=${1:?Usage: bash scripts/verify-release.sh 1.7.0 [asset-directory]}
+VERSION=${1:?Usage: bash scripts/verify-release.sh 1.7.0|1.8.0 [asset-directory]}
 DIR=${2:-"$ROOT/dist/v$VERSION"}
-[[ "$VERSION" == 1.7.0 ]] || { echo 'Unexpected release version' >&2; exit 2; }
+case "$VERSION" in
+    1.7.0|1.8.0) ;;
+    *) echo 'Supported release versions: 1.7.0 and 1.8.0' >&2; exit 2 ;;
+esac
+for FIELD in CFBundleVersion CFBundleShortVersionString; do
+    [[ "$(/usr/libexec/PlistBuddy -c "Print :$FIELD" "$ROOT/Resources/Info.plist")" == "$VERSION" ]] || {
+        echo "Candidate $FIELD must be $VERSION before verifying release assets." >&2; exit 1;
+    }
+done
 ZIP="$DIR/BudsBar-$VERSION.zip"
 DMG="$DIR/OPPO-Earbuds-Mac-Controller-v$VERSION-macOS.dmg"
 FEED="$DIR/appcast.xml"
@@ -57,8 +65,13 @@ PY
 )
 "$SPARKLE_BIN/sign_update" --account "$SPARKLE_ACCOUNT" --verify "$ZIP" "$SIGNATURE"
 /usr/bin/hdiutil verify "$DMG" >/dev/null
+ZIP_STAGE=$(/usr/bin/mktemp -d)
+MOUNT=""
+trap 'if [[ -n "$MOUNT" ]]; then /usr/bin/hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; rm -rf "$MOUNT"; fi; rm -rf "$ZIP_STAGE"' EXIT
+/usr/bin/ditto -x -k "$ZIP" "$ZIP_STAGE"
+# The shared bundle verifier enforces real v1.8 App Intents metadata as well as updater/signature identity.
+bash "$ROOT/scripts/verify-app-bundle.sh" "$ZIP_STAGE/OPPO Earbuds Mac Controller.app" --require-updater
 MOUNT=$(/usr/bin/mktemp -d)
-trap '/usr/bin/hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; rm -rf "$MOUNT"' EXIT
 /usr/bin/hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG" >/dev/null
 bash "$ROOT/scripts/verify-app-bundle.sh" "$MOUNT/OPPO Earbuds Mac Controller.app" --require-updater
 DMG_PLIST="$MOUNT/OPPO Earbuds Mac Controller.app/Contents/Info.plist"
