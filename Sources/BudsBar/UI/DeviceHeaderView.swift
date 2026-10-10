@@ -13,26 +13,27 @@ struct DeviceHeaderView: View {
 
                 VStack(alignment: .leading, spacing: 5) {
                     deviceName
-                    connectionStatus
-                }
+                    HStack(spacing: PanelDesignTokens.spacing8) {
+                        connectionStatus
 
-                Spacer(minLength: PanelDesignTokens.spacing8)
+                        if buds.isBusy {
+                            ProgressView()
+                                .controlSize(.small)
+                                .accessibilityLabel(connectionSummary)
+                        }
 
-                if buds.isBusy {
-                    ProgressView()
-                        .controlSize(.small)
-                        .padding(.top, 7)
-                        .accessibilityLabel(connectionSummary)
+                        if !buds.isConnected {
+                            Button("连接") { buds.connect() }
+                                .buttonStyle(.glassProminent)
+                                .controlSize(.small)
+                                .fixedSize()
+                                .disabled(
+                                    buds.isBusy || !buds.isPaired || buds.requiresDeviceSelection)
+                                .accessibilityLabel("连接耳机")
+                        }
+                    }
                 }
-
-                if !buds.isConnected {
-                    Button("连接") { buds.connect() }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.small)
-                        .disabled(
-                            buds.isBusy || !buds.isPaired || buds.requiresDeviceSelection)
-                        .accessibilityLabel("连接耳机")
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 moreButton
             }
