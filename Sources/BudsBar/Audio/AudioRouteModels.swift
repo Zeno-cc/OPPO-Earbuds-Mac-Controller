@@ -61,7 +61,7 @@ enum AudioRouteError: Error, Equatable, Sendable {
         case .outputConfirmationRequired: return "请先确认所选输出对应你的耳机。"
         case .unavailable(let d): return "所选\(d.title)设备不可用，请重新选择；不会替换为同名设备。"
         case .notSettable(let d): return "系统默认\(d.title)当前不可设置。"
-        case .externalChange(let d): return "\(d.title)已由外部修改，未覆盖；后续设置已停止。"
+        case .externalChange(let d): return "\(d.title)已由外部修改，未覆盖。"
         case .originalUnavailable(let d): return "原\(d.title)设备离线或不支持该方向，未恢复。"
         case .timeout(let d): return "\(d.title)未在等待时间内获得监听及读回确认，可能已经生效。"
         case .cancelled: return "音频请求已取消，已发送的设置可能生效。"
