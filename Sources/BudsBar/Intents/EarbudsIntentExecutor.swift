@@ -17,17 +17,20 @@ final class EarbudsIntentExecutor {
     let scenes: SceneCoordinator
     private let library: LocalEqualizerStore
     private let permission: @MainActor () -> IntentBluetoothPermission
+    private let userDisconnected: @MainActor () -> Bool
     private let status: @MainActor () -> EarbudsStatusSnapshot
     private let refreshStatus: @MainActor () async -> EarbudsStatusRefreshOutcome
 
     init(service: BudsCommandService, scenes: SceneCoordinator,
          permission: @escaping @MainActor () -> IntentBluetoothPermission,
+         userDisconnected: @escaping @MainActor () -> Bool = { false },
          status: @escaping @MainActor () -> EarbudsStatusSnapshot,
          refreshStatus: @escaping @MainActor () async -> EarbudsStatusRefreshOutcome,
          library: LocalEqualizerStore = LocalEqualizerStore()) {
         self.service = service; self.scenes = scenes
         self.library = library
-        self.permission = permission; self.status = status; self.refreshStatus = refreshStatus
+        self.permission = permission; self.userDisconnected = userDisconnected
+        self.status = status; self.refreshStatus = refreshStatus
     }
 
     func sceneDefinitions() async throws -> [SceneDefinition] {
@@ -104,7 +107,8 @@ final class EarbudsIntentExecutor {
                                     message: permission.actionHint!)
         }
         guard let observation = service.observation, observation.connectionState == .ready else {
-            let code = service.observation?.intent == .disconnectedByUser ? CommandErrorCode.userDisconnected : .deviceNotReady
+            let code = userDisconnected() || service.observation?.intent == .disconnectedByUser
+                ? CommandErrorCode.userDisconnected : .deviceNotReady
             throw EarbudsIntentError(code: code.rawValue, message: code.message)
         }
     }

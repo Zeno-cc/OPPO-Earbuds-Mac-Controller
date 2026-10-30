@@ -28,6 +28,7 @@ final class DiagnosticPanelController: NSObject, NSWindowDelegate {
     let coordinator: DiagnosticCoordinator
 
     init(store: DiagnosticStore, retryControl: (() -> Void)? = nil,
+         canRetryControl: @escaping () -> Bool = { true },
          refreshInformation: (() -> Void)? = nil, retryRequest: ((UUID) -> Void)? = nil,
          canRetryRequest: @escaping (UUID) -> Bool = { _ in false }) {
         let destination = NativeDiagnosticDestination()
@@ -41,7 +42,7 @@ final class DiagnosticPanelController: NSObject, NSWindowDelegate {
         panel.hidesOnDeactivate = false
         panel.delegate = self
         panel.contentViewController = Self.makeHost(rootView: DiagnosticView(coordinator: coordinator,
-            retryControl: retryControl, refreshInformation: refreshInformation,
+            retryControl: retryControl, canRetryControl: canRetryControl, refreshInformation: refreshInformation,
             retryRequest: retryRequest, canRetryRequest: canRetryRequest, close: { [weak self] in self?.close() }))
     }
 

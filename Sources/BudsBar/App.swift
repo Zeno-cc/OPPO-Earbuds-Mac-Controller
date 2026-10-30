@@ -109,11 +109,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     })
     private lazy var diagnosticPanel = DiagnosticPanelController(store: diagnostics,
         retryControl: { [weak self] in self?.buds.retryControlConnection() },
+        canRetryControl: { [buds] in buds.canRetryControlConnection },
         refreshInformation: { [weak self] in _ = self?.buds.refreshDeviceInformation() },
         retryRequest: { [weak self] id in self?.retryDiagnosticRequest(id) },
         canRetryRequest: { [weak self] id in self?.canRetryDiagnosticRequest(id) ?? false })
     private lazy var intentExecutor = EarbudsIntentExecutor(service: commandService, scenes: sceneCoordinator,
         permission: Self.intentPermission,
+        userDisconnected: { [buds] in buds.isSwitchedOff },
         status: { [weak self] in self?.intentStatus() ?? EarbudsStatusSnapshot() },
         refreshStatus: { [weak self] in await self?.refreshIntentStatus() ?? .unavailable })
     private var diagnosticObservationToken: UUID?

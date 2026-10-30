@@ -1277,8 +1277,12 @@ final class Buds: NSObject {
     }
 
     /// Explicit diagnostic retry of the vendor channel; does not change the audio link.
+    var canRetryControlConnection: Bool {
+        isConnected && !isSwitchedOff && !isControlChannelOpen
+    }
+
     func retryControlConnection() {
-        guard isConnected, !isSwitchedOff, !isControlChannelOpen else { return }
+        guard canRetryControlConnection else { return }
         openControlChannel()
     }
 

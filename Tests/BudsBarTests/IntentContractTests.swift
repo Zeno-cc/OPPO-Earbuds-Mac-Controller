@@ -38,6 +38,7 @@ final class IntentFakeTransport: ControlTransport {
 @MainActor
 final class IntentTestProviders {
     var permission: IntentBluetoothPermission = .allowed
+    var userDisconnected = false
     var battery = EarbudsStatusBattery()
     var firmware: EarbudsStatusField<String> = .unknown
     var refreshCalls = 0
@@ -107,6 +108,7 @@ final class IntentTestHarness {
             })
         executor = EarbudsIntentExecutor(service: service, scenes: coordinator,
             permission: { [providers] in providers.permission },
+            userDisconnected: { [providers] in providers.userDisconnected },
             status: { [service, providers] in
                 EarbudsStatusSnapshot.project(observation: service.observation,
                     dateForObservation: { Date(timeIntervalSince1970: 1_000 + $0) },
@@ -413,6 +415,14 @@ final class IntentContractTests: XCTestCase {
         h.session.close(intent: .disconnectedByUser)
         do { _ = try await h.executor.setGameMode(enabled: true); XCTFail("Disconnected action accepted") }
         catch { XCTAssertEqual((error as? EarbudsIntentError)?.code, "USER_DISCONNECTED") }
+        // The production host unbinds the closed session, not merely closes it.
+        h.providers.userDisconnected = true
+        h.service.bind(session: nil, targetDeviceID: nil)
+        do { _ = try await h.executor.setGameMode(enabled: true); XCTFail("Unbound disconnected action accepted") }
+        catch { XCTAssertEqual((error as? EarbudsIntentError)?.code, "USER_DISCONNECTED") }
+        h.providers.userDisconnected = false
+        do { _ = try await h.executor.setGameMode(enabled: true); XCTFail("Unbound action accepted") }
+        catch { XCTAssertEqual((error as? EarbudsIntentError)?.code, "DEVICE_NOT_READY") }
         XCTAssertTrue(h.transport.writes.isEmpty)
         XCTAssertEqual(h.transport.opens, 1)
     }

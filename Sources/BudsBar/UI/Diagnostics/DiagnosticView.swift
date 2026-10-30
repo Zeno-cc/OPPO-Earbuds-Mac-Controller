@@ -4,6 +4,7 @@ import AppKit
 struct DiagnosticView: View {
     let coordinator: DiagnosticCoordinator
     let retryControl: (() -> Void)?
+    let canRetryControl: () -> Bool
     let refreshInformation: (() -> Void)?
     let retryRequest: ((UUID) -> Void)?
     let canRetryRequest: (UUID) -> Bool
@@ -11,9 +12,11 @@ struct DiagnosticView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(coordinator: DiagnosticCoordinator, retryControl: (() -> Void)? = nil,
+         canRetryControl: @escaping () -> Bool = { true },
          refreshInformation: (() -> Void)? = nil, retryRequest: ((UUID) -> Void)? = nil,
          canRetryRequest: @escaping (UUID) -> Bool = { _ in false }, close: @escaping () -> Void = {}) {
         self.coordinator = coordinator; self.retryControl = retryControl
+        self.canRetryControl = canRetryControl
         self.refreshInformation = refreshInformation; self.retryRequest = retryRequest
         self.canRetryRequest = canRetryRequest; self.close = close
     }
@@ -58,7 +61,7 @@ struct DiagnosticView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 if let retryControl {
                     Button("重试控制连接", action: retryControl)
-                        .disabled(status.controlChannel == .connecting)
+                        .disabled(!canRetryControl() || status.controlChannel == .connecting)
                         .help("仅重试厂商控制通道，不默认断开蓝牙音频")
                 }
             }
@@ -136,7 +139,8 @@ struct DiagnosticView: View {
                 Button("关闭", action: close).keyboardShortcut("w", modifiers: .command)
                 Spacer()
                 if coordinator.preview != nil {
-                    Button("返回诊断") { coordinator.dismissPreview() }.disabled(coordinator.phase.isBusy)
+                    Button("返回诊断") { coordinator.dismissPreview() }
+                        .disabled(coordinator.phase.isBusy).keyboardShortcut(.cancelAction)
                     Button("保存 JSON…") { Task { await coordinator.savePreview() } }
                         .disabled(coordinator.phase.isBusy).keyboardShortcut("s", modifiers: .command)
                 } else {
