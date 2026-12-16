@@ -1,18 +1,22 @@
-# v1.7.0 手动下载发布
+# v1.7.0 发布与 Sparkle 更新
 
-目标为 [GitHub Release v1.7.0](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/tag/v1.7.0)。使用[正式发行说明](RELEASE_NOTES_v1.7.0.md)，对照 [SHA256SUMS.txt](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.7.0/SHA256SUMS.txt) 核对最终 arm64 DMG 的 SHA-256。不得沿用旧候选包的校验值。
+[最新 Release](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/latest) 同时提供手动安装的 DMG 和 v1.6.0 应用内更新。两者使用同一份 arm64 应用，采用 ad hoc 临时签名，不含个人证书，未经 Apple 公证。macOS 可能阻止打开。**公开版无法使用 macOS「快捷指令」动作**，菜单栏控制和自定义快捷键可用。
 
-公开 DMG 内的应用采用 ad hoc 临时签名，不含个人证书，未经过 Apple 公证。macOS 可能拒绝打开应用。**本版无法使用 macOS「快捷指令」。**
+## 开放更新
 
-沿用旧版已签名的 `appcast.xml`，保持更新检查可用。不要将 v1.7.0 写入更新源。发布后核对 `releases/latest/download/appcast.xml` 与旧版一致，并确认旧版下载链接仍有效。公开安装脚本保持 v1.6.0。
+1. 对照原发布的 SHA-256 核对 v1.7.0 DMG。从中取出原样签名的应用，保留应用目录打包为 `BudsBar-1.7.0.zip`，不要重新构建或重签应用。
+2. 用下述 Sparkle 密钥对最终 ZIP 做 EdDSA 签名。生成仅含 v1.7.0 的 `appcast.xml`，填入 ZIP 签名、实际字节数和[固定下载地址](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.7.0/BudsBar-1.7.0.zip)，再签名 feed。用 v1.6.0 内置公钥验证两份签名。
+3. 在 [v1.7.0 Release](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/tag/v1.7.0) 保留原 DMG，上传 ZIP 并核对下载内容，更新 `SHA256SUMS.txt` 和[发行说明](RELEASE_NOTES_v1.7.0.md)。确认该版本为 Latest，最后替换 `appcast.xml`。保留旧 feed 供回退，`install.sh` 默认下载仍为 v1.6.0。
+4. 从[正式更新源](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/latest/download/appcast.xml) 重新下载 feed 和它指向的 ZIP，复核版本、长度及签名。按 [H-14](ACCEPTANCE_v1.7_v1.8.md) 记录 v1.6.0 实际升级、重启和数据保留结果。
+
+Sparkle EdDSA 签名只验证更新来源和完整性，不能替代 Apple 公证或赋予应用 TeamIdentifier。详见[快捷指令限制](SHORTCUTS.md)。
+
+只在本机使用 Sparkle 2.9.6 的专用 Keychain 账户 `com.aniketbudhwani.budsbar.updates` 签名。`Resources/SparklePublicKey.txt` 仅保存公钥；私钥由维护者在仓库外备份，不能提交、写入 CI、诊断或安装包。备份未确认时不要公开发布。保留 `com.aniketbudhwani.budsbar`、正式 feed、公钥、macOS 26 最低要求。
 
 历史 v1.8 内部测试机先备份本地库、偏好和旧 App，再手动换装，不能依赖 Sparkle 自动降级。
 
-## Sparkle 签名与候选验证流程（不用于本次手动发布）
-
-下文的 Developer ID、ZIP、新 appcast 及安装脚本候选模式仅用于独立验证。
-
-只在本机使用 Sparkle 2.9.6 的专用 Keychain 账户 `com.aniketbudhwani.budsbar.updates` 签名。`Resources/SparklePublicKey.txt` 仅保存公钥；私钥由维护者在仓库外备份，不能提交、写入 CI、诊断或安装包。备份未确认时不要公开发布。保留 `com.aniketbudhwani.budsbar`、正式 feed、公钥、macOS 26 最低要求。分发包的 Apple 代码签名须另验，历史 ad-hoc 限制见 [快捷指令](SHORTCUTS.md)。
+<details>
+<summary>独立 Developer ID 候选构建与验收（不用于上述公开更新）</summary>
 
 ## 候选源码与历史资产
 
@@ -72,3 +76,5 @@ sh install.sh --candidate dist/unified/v1.7.0/OPPO-Earbuds-Mac-Controller-v1.7.0
 安装器先验证完整新包和同卷暂存副本，保留旧 App 后替换，失败保护或恢复旧 App；不读写方案库，迁移由新版 App 首次启动完成。安装故障 fixture 只用临时目录及工具 stub，不替代真实更新和权限验收。
 
 本地提交、推送、签名候选、真实安装/配置、公开发布是不同阶段。准备脚本成功只代表本地资产通过该次验证，不代表正式客户端已发现新版本，也不代表硬件/系统门禁通过。
+
+</details>

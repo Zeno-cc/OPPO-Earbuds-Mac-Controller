@@ -5,7 +5,7 @@
 **[下载 v1.7.0 · DMG](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.7.0/OPPO-Earbuds-Mac-Controller-v1.7.0-macOS.dmg)**　·　[所有版本](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases)　·　[故障帮助](#故障帮助)
 
 > **仅适用于 Apple Silicon（arm64），需 macOS 26 或更高版本。**  
-> v1.7.0 需手动下载。公开版采用 ad hoc 临时签名，不含个人证书，未经 Apple 公证，macOS 可能拒绝打开。  
+> v1.6.0 可通过 Sparkle 在应用内升级。DMG 和更新 ZIP 包含同一份应用。公开版采用 ad hoc 临时签名，不含个人证书，未经 Apple 公证，macOS 可能拒绝打开。  
 > **公开版无法使用 macOS「快捷指令」动作。** 菜单栏快速控制和自定义快捷键仍可使用。
 
 <p align="center">
@@ -22,10 +22,10 @@
 
 ## 安装与升级
 
-1. 下载上方 DMG。升级时先退出旧版，安装脚本仍仅适用于 v1.6。
-2. 打开 DMG，将应用拖入“应用程序”。升级时选择替换。
-3. 在“系统设置 → 蓝牙”中配对耳机。启动应用并允许蓝牙访问，升级后可能需要重新授权。
-4. 点击菜单栏耳机图标，选择要控制的耳机，点击“连接”。
+- **从 v1.6.0 升级**　建议先导出个人 EQ。点击菜单栏面板的更新按钮，按钮变蓝后再点一次，按提示安装并重启应用。
+- **首次安装或手动升级**　下载 DMG，退出正在运行的旧版，将应用拖入「应用程序」，如有提示则选择替换。旧版 `install.sh` 仍安装 v1.6.0。
+
+首次使用时，先在系统蓝牙设置中配对耳机，再允许应用访问蓝牙，在菜单栏面板选择耳机并点击「连接」。升级后可能需要重新授权。
 
 <details>
 <summary>核对 v1.7.0 安装包的 SHA-256</summary>

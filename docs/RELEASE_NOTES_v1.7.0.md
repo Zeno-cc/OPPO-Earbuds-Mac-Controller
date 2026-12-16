@@ -6,9 +6,12 @@ v1.7.0 让菜单栏面板更紧凑。你可以把常用的降噪、均衡器和�
 
 [下载 v1.7.0 DMG](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.7.0/OPPO-Earbuds-Mac-Controller-v1.7.0-macOS.dmg) · Apple Silicon（arm64）· macOS 26 或更高版本
 
-公开 DMG 内的应用采用 ad hoc 临时签名，不含个人证书，未经过 Apple 公证。macOS 可能拒绝打开应用。**本版无法使用 macOS「快捷指令」。** 请从菜单栏控制耳机。
+公开 DMG 和 Sparkle 更新 ZIP 中的同一份应用采用 ad hoc 临时签名，不含个人证书，未经过 Apple 公证。macOS 可能拒绝打开应用。**本版无法使用 macOS「快捷指令」。** 请从菜单栏控制耳机。
 
-本版需手动下载，安装脚本仍下载 v1.6.0。升级前建议导出个人 EQ 并退出旧版。打开 DMG，将应用拖入「应用程序」文件夹。首次启动或升级后，系统可能再次请求蓝牙权限。
+- **从 v1.6.0 升级**　建议先导出个人 EQ。点击菜单栏面板的更新按钮，按钮变蓝后再点一次，按提示安装并重启应用。
+- **首次安装或手动升级**　下载 DMG，退出正在运行的旧版，将应用拖入「应用程序」，如有提示则选择替换。旧版 `install.sh` 仍安装 v1.6.0。
+
+Sparkle 使用 EdDSA 验证更新源和 ZIP 的签名。首次启动或升级后，系统可能请求蓝牙权限。
 
 下载后可对照 [SHA256SUMS.txt](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.7.0/SHA256SUMS.txt) 核对 DMG 的 SHA-256。
 
