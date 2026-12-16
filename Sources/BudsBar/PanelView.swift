@@ -4,6 +4,7 @@ import BudsCore
 struct PanelView: View {
     @Bindable var buds: Buds
     let scenes: SceneCoordinator
+    let panelBattery: PanelBatteryPresentation
     let manageScenes: () -> Void
     let applyScene: (SceneDefinition) -> Void
 
@@ -18,6 +19,7 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             DeviceHeaderView(buds: buds)
+                .environment(panelBattery)
                 .padding(.horizontal, PanelDesignTokens.contentInset)
                 .padding(.vertical, PanelDesignTokens.headerVerticalInset)
                 .onGeometryChange(for: CGFloat.self) { proxy in

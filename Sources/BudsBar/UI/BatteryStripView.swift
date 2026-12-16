@@ -1,11 +1,26 @@
 import BudsCore
 import SwiftUI
 
+@MainActor @Observable
+final class PanelBatteryPresentation {
+    private(set) var instance: UInt64 = 0
+    private(set) var visible = false
+
+    func didShow() {
+        guard !visible else { return }
+        instance &+= 1
+        visible = true
+    }
+
+    func didClose() { visible = false }
+}
+
 struct BatteryStripView: View {
+    @Environment(PanelBatteryPresentation.self) private var panel
     @Bindable var buds: Buds
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let thresholds = BatteryNotificationPolicy()
+    private static let thresholds = BatteryLiquid.policy
     private static let barWidth: CGFloat = 30
 
     var body: some View {
@@ -27,6 +42,11 @@ struct BatteryStripView: View {
                 .foregroundStyle(.secondary)
             }
         }
+        .modifier(PresentationClock(input: ResponseInput(
+            instance: panel.instance, device: buds.selectedDeviceAddress,
+            generation: buds.connectionGeneration,
+            visible: panel.visible && buds.isConnected, reconnect: false, reduced: reduceMotion,
+            items: buds.batteryPresentation.items)))
     }
 
     @ViewBuilder
@@ -54,7 +74,6 @@ struct BatteryStripView: View {
 
     private func batteryItem(_ item: BatteryPresentation.Item) -> some View {
         let level = item.reading.level
-        let levelAnimation: Animation? = reduceMotion ? nil : .easeOut(duration: MotionTokens.battery)
         let isCharging = item.reading.isCharging == true
         let isStowed = item.placement == .inCase
         let accessibilityDescription = level.map {
@@ -71,39 +90,20 @@ struct BatteryStripView: View {
                     Image(systemName: "bolt.fill")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.green)
-                        .transition(reduceMotion
-                            ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
                 }
             }
-            .animation(reduceMotion ? MotionTokens.feedback : MotionTokens.state(reduceMotion: false), value: isCharging)
             if let level {
                 let lowColor: Color? = level <= Self.thresholds.criticalThreshold
                     ? .red : (level <= Self.thresholds.warningThreshold ? .orange : nil)
                 Text("\(level)%")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(level)))
                     .foregroundStyle(lowColor ?? (isStowed ? Color.secondary : Color.primary))
-                    .animation(levelAnimation, value: level)
-                    .transaction { if reduceMotion { $0.animation = nil } }
+                    .transaction { $0.animation = nil }
                 Capsule()
                     .fill(Color.primary.opacity(PanelDesignTokens.batteryTrackOpacity))
-                    .frame(
-                        width: Self.barWidth,
-                        height: PanelDesignTokens.batteryBarHeight)
-                    .overlay(alignment: .leading) {
-                        Capsule()
-                            .fill(
-                                isCharging
-                                    ? Color.green
-                                    : lowColor ?? Color.accentColor.opacity(PanelDesignTokens.batteryAccentOpacity))
-                            .frame(
-                                width: Self.barWidth * CGFloat(level) / 100,
-                                height: PanelDesignTokens.batteryBarHeight)
-                            .animation(levelAnimation, value: level)
-                            .animation(MotionTokens.geometry(reduceMotion: reduceMotion), value: isCharging)
-                            .transaction { if reduceMotion { $0.animation = nil } }
-                    }
+                    .frame(width: Self.barWidth, height: PanelDesignTokens.batteryBarHeight)
+                    .overlay { BatteryLiquid(item: item, level: level, panelGlow: true) }
                     .accessibilityHidden(true)
             }
         }

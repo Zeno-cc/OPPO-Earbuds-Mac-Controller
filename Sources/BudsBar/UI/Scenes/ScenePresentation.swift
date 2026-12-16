@@ -70,6 +70,7 @@ enum ScenePresentation {
         case .partial: return "部分完成 · \(count)；\(state.failure.map(failure) ?? "请查看详情")"
         case .failed: return state.failure.map(failure) ?? "场景未完成"
         case .cancelled:
+            if state.steps.isEmpty { return state.failure.map(failure) ?? "已取消" }
             return "\(state.failure.map(failure) ?? "已取消") · 已确认 \(count)"
         }
     }

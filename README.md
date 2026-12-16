@@ -2,38 +2,46 @@
 
 在 Mac 菜单栏查看耳机电量、切换降噪和通透，或一键应用常用场景。
 
-**[下载 v1.7.0 · DMG](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.7.0/OPPO-Earbuds-Mac-Controller-v1.7.0-macOS.dmg)**　·　[所有版本](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases)　·　[故障帮助](#故障帮助)
+**[下载 v1.8.0 · DMG](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.8.0/OPPO-Earbuds-Mac-Controller-v1.8.0-macOS.dmg)**　·　[所有版本](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases)　·　[故障帮助](#故障帮助)
 
 > **仅适用于 Apple Silicon（arm64），需 macOS 26 或更高版本。**  
-> v1.6.0 可通过 Sparkle 在应用内升级。DMG 和更新 ZIP 包含同一份应用。公开版采用 ad hoc 临时签名，不含个人证书，未经 Apple 公证，macOS 可能拒绝打开。  
+> v1.6.0 和 v1.7.0 可通过 Sparkle 在应用内升级。DMG 和更新 ZIP 包含同一份应用。公开版采用 ad hoc 临时签名，不含个人证书，未经 Apple 公证，macOS 可能拒绝打开。<br>
 > **公开版无法使用 macOS「快捷指令」动作。** 菜单栏快速控制和自定义快捷键仍可使用。
 
+## v1.8.0 · 声音有回应
+
+新版「经典右上角」连接提示（HUD）把耳机状态和电量集中在屏幕右上角。默认仍为「自动」，也可以选择「始终悬浮」。
+
 <p align="center">
-  <img src="docs/images/panel-light.png" width="48%" alt="浅色模式下的耳机控制面板">
-  <img src="docs/images/panel-dark.png" width="48%" alt="深色模式下的耳机控制面板">
+  <img src="docs/images/connection-light.png" width="48%" alt="经典右上角连接提示，浅色模式，模拟数据">
+  <img src="docs/images/connection-dark.png" width="48%" alt="经典右上角连接提示，深色模式，模拟数据">
 </p>
+<p align="center">浅色模式（左）与深色模式（右）· 均为模拟数据</p>
 
-## v1.7.0 亮点
+### 六项新动效
 
-- **紧凑面板**　电量、降噪和音效集中在一个面板里。Air5 Pro 主面板最多显示三个收藏场景。
-- **灵动岛式连接提示**　默认采用“自动”样式。提示在刘海屏上贴顶展开，在外接显示器或无刘海屏幕上自动改为顶部悬浮。
-- **一键切换场景**　Air5 Pro 可组合降噪、EQ 和游戏模式。例如，“专注”可开启深度降噪、关闭游戏模式，同时保留当前 EQ。
-- **批量删除本地 EQ**　在“Mac 本地方案”中点“选择”，勾选多项或全选，再确认删除。耳机里的曲线、当前草稿和场景中保存的 EQ 都会保留。
+- **降噪与通透**　耳机确认切换后，降噪波纹向内收拢，通透波纹向外展开。
+- **重新连接**　连接恢复时，提示中的双耳图标轻轻靠拢。
+- **调整 EQ**　曲线跟随滑块移动，松手时像琴弦一样轻颤。
+- **场景进度**　逐项显示执行结果，全部满足后才显示勾号。
+- **电量变化**　电量条随读数填充，充电时闪过一道亮光。
+- **场景个性**　专注、游戏、音乐、通勤和睡眠各有动效。编辑场景时选择床形图标即可指定睡眠动效。
 
 ## 安装与升级
 
-- **从 v1.6.0 升级**　建议先导出个人 EQ。点击菜单栏面板的更新按钮，按钮变蓝后再点一次，按提示安装并重启应用。
+- **从 v1.6.0 或 v1.7.0 升级**　建议先导出个人 EQ。点击菜单栏面板的更新按钮，按钮变蓝后再点一次，按提示安装并重启应用。
+- **已安装 v1.8.0 内部体验版**　Sparkle 不会提示同版本更新。请先备份个人 EQ 和偏好设置，退出体验版，再用正式版 DMG 手动替换应用。
 - **首次安装或手动升级**　下载 DMG，退出正在运行的旧版，将应用拖入「应用程序」，如有提示则选择替换。旧版 `install.sh` 仍安装 v1.6.0。
 
 首次使用时，先在系统蓝牙设置中配对耳机，再允许应用访问蓝牙，在菜单栏面板选择耳机并点击「连接」。升级后可能需要重新授权。
 
 <details>
-<summary>核对 v1.7.0 安装包的 SHA-256</summary>
+<summary>核对 v1.8.0 安装包的 SHA-256</summary>
 
-从正式发布页下载 [SHA256SUMS.txt](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.7.0/SHA256SUMS.txt)。如果 DMG 保存在“下载”文件夹，在终端运行以下命令，将输出与校验文件中同名 DMG 的 SHA-256 比对。若不一致，请勿安装。
+从正式发布页下载 [SHA256SUMS.txt](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.8.0/SHA256SUMS.txt)。如果 DMG 保存在“下载”文件夹，在终端运行以下命令，将输出与校验文件中同名 DMG 的 SHA-256 比对。若不一致，请勿安装。
 
 ```bash
-shasum -a 256 ~/Downloads/OPPO-Earbuds-Mac-Controller-v1.7.0-macOS.dmg
+shasum -a 256 ~/Downloads/OPPO-Earbuds-Mac-Controller-v1.8.0-macOS.dmg
 ```
 
 </details>
@@ -72,7 +80,7 @@ shasum -a 256 ~/Downloads/OPPO-Earbuds-Mac-Controller-v1.7.0-macOS.dmg
 
 ## 开发与致谢
 
-[版本说明](docs/RELEASE_NOTES_v1.7.0.md) · [发版流程](docs/RELEASING.md) · [蓝牙协议](docs/PROTOCOL.md) · [Air5 Pro 协议证据](docs/AIR5_PROTOCOL_EVIDENCE.md)
+[版本说明](docs/RELEASE_NOTES_v1.8.0.md) · [发版流程](docs/RELEASING.md) · [蓝牙协议](docs/PROTOCOL.md) · [Air5 Pro 协议证据](docs/AIR5_PROTOCOL_EVIDENCE.md)
 
 本项目基于 Aniket Budhwani 的 [Realme-TWS-Mac-Controller](https://github.com/anikket-b/Realme-TWS-Mac-Controller) 开发，采用 [MIT License](LICENSE)。
 

@@ -12,7 +12,7 @@ import BudsCore
         func send(_ bytes: [UInt8]) -> Bool { false }
     }
 
-    @Test(arguments: ["", "1.6", "1.6.0", "1.7", "1.8"])
+    @Test(arguments: ["", "1.6", "1.6.0", "1.7", "1.7.0", "1.8", "1.8.0"])
     func firstEntryOwnsIntroductionNextEntryCanOpenControls(previousVersion: String) throws {
         let suite = "IntroductionRouting.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -28,8 +28,8 @@ import BudsCore
         buds.onQuickActionFeedbackDismissed = { feedbackDismissals += 1 }
         #expect(buds.panelWillOpen())
         #expect(introductions == 1)
-        #expect(WhatsNewView.version == "1.7.0")
-        #expect(settings.hasSeenWhatsNew(version: "1.7.0"))
+        #expect(WhatsNewView.version == "1.8.0")
+        #expect(settings.hasSeenWhatsNew(version: "1.8.0-motion"))
         #expect(!buds.panelWillOpen())
         #expect(introductions == 1)
         #expect(feedbackDismissals == 2)

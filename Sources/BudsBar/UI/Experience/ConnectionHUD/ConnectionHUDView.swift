@@ -23,6 +23,22 @@ struct ConnectionHUDView: View {
                     }
                 }
         }
+        .modifier(PresentationClock(input: responseInput))
+    }
+
+    private var responseInput: ResponseInput {
+        let active: Bool
+        switch model.presentationState {
+        case .compact, .expanding, .expanded:
+            active = surface.layout != nil && surface.pose.reveal > 0 && surface.pose.alpha > 0
+        default:
+            active = false
+        }
+        return ResponseInput(instance: model.responseInstance, device: nil,
+                             generation: model.snapshot?.generation ?? 0,
+                             visible: active && model.event != .unexpectedDisconnected,
+                             reconnect: model.event == .reconnected, reduced: reduceMotion,
+                             items: model.presentationState.showsBattery ? model.snapshot?.battery.items ?? [] : [])
     }
 
     @ViewBuilder
@@ -39,6 +55,8 @@ struct ConnectionHUDView: View {
             Image(systemName: "airpodspro")
                 .font(.system(size: 21, weight: .medium))
                 .frame(width: 25)
+                .hidden()
+                .overlay { EarbudsArtworkView(size: .compact, attached: true) }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -65,30 +83,88 @@ struct ConnectionHUDView: View {
     }
 
     private var standardContent: some View {
-        HStack(spacing: 14) {
+        let details = model.presentationState.keepsSecondaryLayout && model.event != .unexpectedDisconnected
+            ? model.snapshot : nil
+        let items = details?.battery.items.filter { $0.reading.level != nil } ?? []
+        let summary = details.flatMap { modeSummary($0) }
+        let readings = items.compactMap { item in
+            item.reading.level.map { "\(item.accessibilityName)电量 \($0)%" }
+        }
+
+        return HStack(spacing: 14) {
             EarbudsArtworkView(size: .hero)
-                .frame(
-                    width: 54,
-                    height: 54)
+                .frame(width: 54, height: 54)
+                .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.snapshot?.deviceName ?? Buds.fallbackName)
-                    .font(.system(
-                        size: 19,
-                        weight: .semibold,
-                        design: .default))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text(model.snapshot?.deviceName ?? Buds.fallbackName)
+                        .font(.system(size: 15, weight: .medium))
+                        .minimumScaleFactor(0.86)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                connectionStatus
+                    HStack(spacing: 4) {
+                        Image(systemName: "circle.fill")
+                            .font(.system(size: 6))
+                            .foregroundStyle(statusColor)
+                            .symbolEffect(.pulse, value: reduceMotion ? 0 : model.connectedPulseTrigger)
+                        Text(eventTitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.opacity)
+                            .animation(MotionTokens.feedback, value: model.event)
+                    }
+                    .fixedSize()
+                }
 
-                if model.presentationState.keepsSecondaryLayout {
-                    secondaryContent
+                if !items.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(items) { item in
+                            if let level = item.reading.level {
+                                HStack(spacing: 4) {
+                                    Text(item.label)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize()
+                                    BatteryLiquid(item: item, level: level)
+                                        .frame(height: 5)
+                                        .background(Color.primary.opacity(0.12))
+                                        .clipShape(Capsule())
+                                        .accessibilityHidden(true)
+                                    Text("\(level)%")
+                                        .font(.system(size: 12))
+                                        .monospacedDigit()
+                                        .foregroundStyle(level <= BatteryLiquid.policy.criticalThreshold ? Color.red : Color.primary)
+                                        .fixedSize()
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                    .opacity(model.presentationState.showsBattery ? 1 : 0)
+                    .offset(y: batteryOffset)
+                }
+
+                if let summary {
+                    HStack(spacing: 5) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 11))
+                            .accessibilityHidden(true)
+                        Text(summary)
+                            .contentTransition(.opacity)
+                            .animation(MotionTokens.feedback, value: summary)
+                    }
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .opacity(model.presentationState.showsMode ? 1 : 0)
+                    .offset(y: modeOffset)
                 }
             }
-
-            Spacer(minLength: 0)
+            .lineLimit(1)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue((readings + [summary].compactMap { $0 }).joined(separator: "，"))
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -143,7 +219,10 @@ struct ConnectionHUDView: View {
                         Text("\(level)%")
                             .font(.system(size: compact ? 12 : 14, weight: .semibold))
                             .monospacedDigit()
-                            .contentTransition(.numericText())
+                            .foregroundStyle(level <= BatteryLiquid.policy.criticalThreshold ? Color.red : Color.primary)
+                            .overlay(alignment: .bottom) {
+                                BatteryLiquid(item: item, level: level).frame(height: 2)
+                            }
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(item.accessibilityName)电量 \(level)%")

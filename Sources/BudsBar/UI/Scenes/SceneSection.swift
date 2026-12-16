@@ -4,19 +4,24 @@ import SwiftUI
 
 struct SceneStatusRow: View {
     let state: SceneExecutionState
+    var response = SceneResponse()
     let cancel: () -> Void
     let retry: () -> Void
     @State private var showsDetails = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(ScenePresentation.status(state))
-                .font(.caption)
-                .foregroundStyle(state.failure == nil ? Color.secondary : Color.orange)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(ScenePresentation.status(state))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ScenePresentation.status(state))
+                    .font(.caption)
+                    .foregroundStyle(state.failure == nil ? Color.secondary : Color.orange)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(ScenePresentation.status(state))
+                if !state.steps.isEmpty {
+                    SceneResponseStrip(run: state, response: response)
+                }
+            }
             if !state.phase.isTerminal {
                 Button("取消", action: cancel).buttonStyle(.borderless)
             } else if state.phase != .completed {
@@ -39,13 +44,15 @@ struct SceneStatusRow: View {
             }
         }
         .frame(height: 42)
-        .animation(MotionTokens.state(reduceMotion: reduceMotion), value: state.phase)
     }
 }
 
 struct SceneSection: View {
     @Bindable var buds: Buds
     @Bindable var coordinator: SceneCoordinator
+    @State private var response = SceneResponse()
+    @State private var observer: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let manage: () -> Void
     let apply: (SceneDefinition) -> Void
 
@@ -80,16 +87,48 @@ struct SceneSection: View {
                     .help("连接 Air5 Pro 后可应用；其他型号保留原有控制")
             }
             if let state = coordinator.status {
-                SceneStatusRow(state: state, cancel: coordinator.cancel, retry: retry)
+                SceneStatusRow(state: state, response: response, cancel: coordinator.cancel, retry: retry)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { subscribe() }
+        .onDisappear { unsubscribe() }
+        .onChange(of: session) { subscribe() }
+        .onChange(of: reduceMotion) {
+            response.setReduced(reduceMotion, now: ProcessInfo.processInfo.systemUptime)
+        }
         .onChange(of: coordinator.status) { previous, current in
             guard ScenePresentation.shouldAnnounce(previous: previous, current: current, source: "panel"),
                   let state = current else { return }
             NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
                 userInfo: [.announcement: ScenePresentation.status(state),
                            .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
+    }
+
+    private struct Session: Equatable {
+        let id: UUID
+        let generation: UInt64
+    }
+
+    private var session: Session? {
+        guard let current = coordinator.observation, current.connectionState == .ready else { return nil }
+        return Session(id: current.sessionID, generation: current.state.connectionGeneration)
+    }
+
+    private func unsubscribe() {
+        if let observer { coordinator.removeRunObserver(observer) }
+        observer = nil
+        response = SceneResponse()
+    }
+
+    private func subscribe() {
+        unsubscribe()
+        guard let session else { return }
+        response.baseline(coordinator.status, style: coordinator.responseStyle, reduced: reduceMotion)
+        observer = coordinator.observeRuns { run in
+            guard run.sessionID == session.id, run.generation == session.generation else { return }
+            response.receive(run, style: coordinator.responseStyle, now: ProcessInfo.processInfo.systemUptime)
         }
     }
 

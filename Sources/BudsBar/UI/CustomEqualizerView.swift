@@ -71,6 +71,21 @@ struct CustomEqualizerView: View {
     var localStore = LocalEqualizerStore()
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var motion = EQCurveMotion()
+    @State private var inputRevision = 0
+    @State private var drawingEpoch = 0
+
+    private func stopMotion() {
+        guard !motion.target.isEmpty else { return }
+        drawingEpoch += 1
+        motion = EQCurveMotion()
+    }
+
+    private func resetDrawing() {
+        stopMotion()
+        inputRevision += 1
+    }
+
     @State private var coordinator = EQDraftCoordinator()
     @State private var preflighting = false
     @State private var confirmDelete = false
@@ -158,6 +173,18 @@ struct CustomEqualizerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear(perform: reloadLocalSchemes)
+        .onDisappear { resetDrawing() }
+        .onChange(of: buds.connectionGeneration) { resetDrawing() }
+        .onChange(of: buds.selectedDeviceAddress) { resetDrawing() }
+        .onChange(of: buds.isControlChannelOpen) { resetDrawing() }
+        .onChange(of: draft) {
+            if !motion.target.isEmpty && motion.target != draft { resetDrawing() }
+        }
+        .onChange(of: reduceMotion) {
+            let now = ProcessInfo.processInfo.systemUptime
+            guard reduceMotion, motion.target == draft, now - motion.started < motion.duration else { return }
+            motion.start(from: draft, to: draft, reduced: true, now: now)
+        }
         .onChange(of: closeRequest.revision) { _, _ in requestDeparture(.close) }
         .alert("保存草稿后离开？", isPresented: $departurePrompt) {
             Button("保存到 Mac") { saveLocal(update: savedScheme != nil, departing: true) }
@@ -362,7 +389,8 @@ struct CustomEqualizerView: View {
                 Button("全部归零") { draft = Array(repeating: 0, count: 10) }
                     .disabled(busy || localBusy || confirmDelete || draft.allSatisfy { $0 == 0 })
             }
-            EQCurvePreview(gains: draft)
+            EQCurvePreview(gains: draft, motion: motion)
+                .id(drawingEpoch)
                 .frame(height: 40)
                 .accessibilityLabel("增益曲线预览")
             HStack(alignment: .top, spacing: 0) {
@@ -387,7 +415,12 @@ struct CustomEqualizerView: View {
                         .buttonStyle(.borderless)
                         .help("点击将此频段归零")
                         .accessibilityLabel("\(CustomEqualizer.bandFrequencies[index]) Hz 归零")
-                        EQBandSlider(value: Binding(get: { draft[index] }, set: { draft[index] = $0 }), frequency: CustomEqualizer.bandFrequencies[index])
+                        EQBandSlider(value: Binding(get: { draft[index] }, set: { draft[index] = $0 }), frequency: CustomEqualizer.bandFrequencies[index],
+                            revision: inputRevision, begin: stopMotion,
+                            release: { direction in
+                                motion.start(from: draft, to: draft, band: index,
+                                             direction: direction, reduced: reduceMotion)
+                            })
                             .frame(width: 36, height: 150)
                         Text(EQEditorDesign.frequencyLabel(CustomEqualizer.bandFrequencies[index]))
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
@@ -605,6 +638,14 @@ struct CustomEqualizerView: View {
     private func restoreLocal(_ scheme: LocalEqualizerScheme) {
         guard let curve = scheme.draft else { return }
         confirmDelete = false; rejection = nil
+        inputRevision += 1
+        if draft != curve.gains, coordinator.draft?.frequencies == curve.frequencies,
+           curve.frequencies == CustomEqualizer.bandFrequencies,
+           draft.count == curve.frequencies.count, curve.gains.count == draft.count {
+            motion.start(from: draft, to: curve.gains, reduced: reduceMotion)
+        } else {
+            stopMotion()
+        }
         coordinator.startLocal(curve, alreadySaved: true)
         savedScheme = scheme
     }
@@ -882,10 +923,14 @@ enum EQEditorDesign {
 struct EQBandSlider: NSViewRepresentable {
     @Binding var value: Int8
     let frequency: UInt16
+    var revision = 0
+    var begin: () -> Void = {}
+    var release: (Int) -> Void = { _ in }
     @Environment(\.isEnabled) private var isEnabled
 
     static func makeSlider() -> NSSlider {
         let slider = EQHapticSlider(frame: NSRect(x: 0, y: 0, width: 36, height: 180))
+        slider.cell = EQTrackingCell()
         slider.isVertical = true
         slider.minValue = -6
         slider.maxValue = 6
@@ -905,6 +950,14 @@ struct EQBandSlider: NSViewRepresentable {
 
     func updateNSView(_ slider: NSSlider, context: Context) {
         context.coordinator.value = $value
+        if let native = slider as? EQHapticSlider {
+            if context.coordinator.revision != revision || native.doubleValue != Double(value) || !isEnabled {
+                native.cancelInput()
+            }
+            context.coordinator.revision = revision
+            native.beginInput = begin
+            native.released = release
+        }
         slider.doubleValue = Double(value)
         slider.isEnabled = isEnabled
         slider.setAccessibilityLabel("\(frequency) Hz 增益，单位 dB")
@@ -912,6 +965,7 @@ struct EQBandSlider: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(value: $value) }
     @MainActor final class Coordinator: NSObject {
+        var revision = 0
         var value: Binding<Int8>
         init(value: Binding<Int8>) { self.value = value }
         @objc func changed(_ sender: NSSlider) {
@@ -919,29 +973,6 @@ struct EQBandSlider: NSViewRepresentable {
             value.wrappedValue = gain
             (sender as? EQHapticSlider)?.didChangeGain(gain)
         }
-    }
-}
-
-private struct EQCurvePreview: View {
-    let gains: [Int8]
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Path { path in
-                    path.move(to: CGPoint(x: 0, y: geometry.size.height / 2))
-                    path.addLine(to: CGPoint(x: geometry.size.width, y: geometry.size.height / 2))
-                }.stroke(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-                Path { path in
-                    for (index, gain) in gains.enumerated() {
-                        let point = CGPoint(x: geometry.size.width * CGFloat(index) / CGFloat(max(1, gains.count - 1)),
-                                            y: geometry.size.height * (0.5 - CGFloat(gain) / 14))
-                        if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
-                    }
-                }.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-            }
-        }
-        .padding(.leading, 42).padding(.trailing, 18)
-        .allowsHitTesting(false)
     }
 }
 

@@ -14,35 +14,56 @@ struct EarbudsArtworkView: View {
     }
 
     let size: Size
+    var attached = false
+    @Environment(\.presentationFrame) private var presentation
+    private var symbol: CGFloat { attached ? 12 : size.symbolSize }
+    private var dimension: CGFloat { attached ? 25 : size.dimension }
 
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         let increased = contrast == .increased
-        HStack(spacing: size.symbolSize * 0.10) {
-            earbud
+        let pose = presentation.response.pose(at: presentation.time, compact: attached)
+        HStack(spacing: attached ? 6 : (size == .hero ? 8 : symbol * 0.10)) {
+            earbud.rotationEffect(.degrees(pose.angle)).offset(x: pose.distance)
             earbud.scaleEffect(x: -1, y: 1)
+                .rotationEffect(.degrees(-pose.angle)).offset(x: -pose.distance)
         }
-        .frame(width: size.dimension, height: size.dimension)
+        .opacity(pose.opacity)
+        .frame(width: dimension, height: attached ? 20 : dimension)
         .background {
-            if reduceTransparency || increased {
-                Circle().fill(Color(nsColor: .windowBackgroundColor))
-            } else {
-                Circle().fill(.thinMaterial)
-                Circle().fill(Color.primary.opacity(PanelDesignTokens.artworkFillOpacity))
+            if pose.light > 0 {
+                if reduceTransparency || increased {
+                    Circle().strokeBorder(Color.accentColor, lineWidth: 1).opacity(pose.light)
+                } else {
+                    Circle().fill(Color.accentColor).blur(radius: 4).opacity(pose.light)
+                }
+            }
+        }
+        .clipped()
+        .background {
+            if !attached {
+                if reduceTransparency || increased {
+                    Circle().fill(Color(nsColor: .windowBackgroundColor))
+                } else {
+                    Circle().fill(.thinMaterial)
+                    Circle().fill(Color.primary.opacity(PanelDesignTokens.artworkFillOpacity))
+                }
             }
         }
         .overlay {
-            Circle().strokeBorder(
-                Color.primary.opacity(increased ? 1 : PanelDesignTokens.hairlineOpacity),
-                lineWidth: 1)
+            if !attached {
+                Circle().strokeBorder(
+                    Color.primary.opacity(increased ? 1 : PanelDesignTokens.hairlineOpacity),
+                    lineWidth: 1)
+            }
         }
         .accessibilityHidden(true)
     }
 
     private var earbud: some View {
-        let unit = size.symbolSize / 20
+        let unit = symbol / 20
         let detail = Color(nsColor: .windowBackgroundColor)
         return ZStack(alignment: .topLeading) {
             Capsule()

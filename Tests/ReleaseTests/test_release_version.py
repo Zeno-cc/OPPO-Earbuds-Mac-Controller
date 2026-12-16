@@ -21,16 +21,18 @@ class ReleaseVersionTests(unittest.TestCase):
 
     def test_current_version_requires_actual_assets(self):
         with tempfile.TemporaryDirectory() as directory:
-            result = subprocess.run(["bash", str(ROOT / "scripts/verify-release.sh"), "1.7.0", directory],
+            root = Path(directory)
+            (root / "scripts").mkdir()
+            (root / "Resources").mkdir()
+            verify = root / "scripts/verify-release.sh"
+            verify.write_bytes((ROOT / "scripts/verify-release.sh").read_bytes())
+            info = plistlib.loads((ROOT / "Resources/Info.plist").read_bytes())
+            info.update(CFBundleVersion="1.7.0", CFBundleShortVersionString="1.7.0")
+            (root / "Resources/Info.plist").write_bytes(plistlib.dumps(info))
+            result = subprocess.run(["bash", str(verify), "1.7.0", directory],
                                     capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
         self.assertIn("Missing release asset", result.stderr)
-
-    def test_source_version_and_bundle_identity(self):
-        info = plistlib.loads((ROOT / "Resources/Info.plist").read_bytes())
-        self.assertEqual(info["CFBundleVersion"], "1.7.0")
-        self.assertEqual(info["CFBundleShortVersionString"], "1.7.0")
-        self.assertEqual(info["CFBundleIdentifier"], "com.aniketbudhwani.budsbar")
 
     def test_mismatched_source_fails_before_build(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -39,6 +41,7 @@ class ReleaseVersionTests(unittest.TestCase):
             (root / "Resources").mkdir()
             for field in ("CFBundleVersion", "CFBundleShortVersionString"):
                 info = plistlib.loads((ROOT / "Resources/Info.plist").read_bytes())
+                info.update(CFBundleVersion="1.7.0", CFBundleShortVersionString="1.7.0")
                 info[field] = "1.8.0"
                 (root / "Resources/Info.plist").write_bytes(plistlib.dumps(info))
                 for script in ("prepare-release.sh", "verify-release.sh"):

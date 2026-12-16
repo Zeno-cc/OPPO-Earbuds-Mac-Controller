@@ -90,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private(set) lazy var commandService: BudsCommandService = buds.commandService
     private let updates = UpdateCoordinator()
     private var statusItem: NSStatusItem!
+    private let panelBattery = PanelBatteryPresentation()
     private let popover = NSPopover()
     /// nil until the first sync, so the icon is always drawn once at launch.
     private var lastIconConnected: Bool?
@@ -220,6 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.behavior = .applicationDefined
         popover.delegate = self
         let hostingController = NSHostingController(rootView: PanelView(buds: buds, scenes: sceneCoordinator,
+            panelBattery: panelBattery,
             manageScenes: { [weak self] in self?.showSceneEditor() },
             applyScene: { [weak self] scene in self?.applyScene(scene, source: "panel") }).environment(updates))
         hostingController.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
@@ -614,7 +616,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             in: button)
     }
 
+    // The hosting controller survives closes. Start only after AppKit reveals the panel.
+    func popoverDidShow(_ notification: Notification) {
+        panelBattery.didShow()
+    }
+
     func popoverDidClose(_ notification: Notification) {
+        panelBattery.didClose()
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         outsideClickMonitor = nil
     }

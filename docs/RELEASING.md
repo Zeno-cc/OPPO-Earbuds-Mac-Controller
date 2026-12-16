@@ -1,26 +1,26 @@
-# v1.7.0 发布与 Sparkle 更新
+# v1.8.0 发布与 Sparkle 更新
 
-[最新 Release](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/latest) 同时提供手动安装的 DMG 和 v1.6.0 应用内更新。两者使用同一份 arm64 应用，采用 ad hoc 临时签名，不含个人证书，未经 Apple 公证。macOS 可能阻止打开。**公开版无法使用 macOS「快捷指令」动作**，菜单栏控制和自定义快捷键可用。
+公开版面向 Apple Silicon（arm64），最低系统为 macOS 26。与 v1.7.0 相同，DMG 和 ZIP 使用同一份 ad hoc 临时签名应用，不含个人证书，未经 Apple 公证。macOS 可能阻止打开。**公开版无法使用 macOS「快捷指令」动作**，菜单栏控制和自定义快捷键可用。
 
-## 开放更新
+## 公开发布流程
 
-1. 对照原发布的 SHA-256 核对 v1.7.0 DMG。从中取出原样签名的应用，保留应用目录打包为 `BudsBar-1.7.0.zip`，不要重新构建或重签应用。
-2. 用下述 Sparkle 密钥对最终 ZIP 做 EdDSA 签名。生成仅含 v1.7.0 的 `appcast.xml`，填入 ZIP 签名、实际字节数和[固定下载地址](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.7.0/BudsBar-1.7.0.zip)，再签名 feed。用 v1.6.0 内置公钥验证两份签名。
-3. 在 [v1.7.0 Release](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/tag/v1.7.0) 保留原 DMG，上传 ZIP 并核对下载内容，更新 `SHA256SUMS.txt` 和[发行说明](RELEASE_NOTES_v1.7.0.md)。确认该版本为 Latest，最后替换 `appcast.xml`。保留旧 feed 供回退，`install.sh` 默认下载仍为 v1.6.0。
-4. 从[正式更新源](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/latest/download/appcast.xml) 重新下载 feed 和它指向的 ZIP，复核版本、长度及签名。按 [H-14](ACCEPTANCE_v1.7_v1.8.md) 记录 v1.6.0 实际升级、重启和数据保留结果。
+1. 核对发布提交、标签和应用的两个版本字段。标签为 `v1.8.0`，版本字段均为 `1.8.0`。从同一份签名应用生成 [DMG](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.8.0/OPPO-Earbuds-Mac-Controller-v1.8.0-macOS.dmg) 和保留应用目录的 [BudsBar-1.8.0.zip](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.8.0/BudsBar-1.8.0.zip)，生成 [SHA256SUMS.txt](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.8.0/SHA256SUMS.txt)。
+2. 对最终 ZIP 做 Sparkle EdDSA 签名。在 `appcast.xml` 中仅保留 v1.8.0，填写实际字节数、签名和固定地址 `https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/download/v1.8.0/BudsBar-1.8.0.zip`。签名 feed，用旧版内置公钥复核两份签名。
+3. 在 [v1.8.0 Release](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/tag/v1.8.0) 草稿中填写[中文发行说明](RELEASE_NOTES_v1.8.0.md)，上传并核对 DMG、ZIP、校验文件和签名后的 appcast.xml。保留上一版更新源供回退，发布时将此版本设为 Latest。
+4. 从[正式更新源](https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller/releases/latest/download/appcast.xml) 重新下载 feed 和 ZIP，复核版本、长度和签名。分别记录 v1.6.0、v1.7.0 的 Sparkle 升级、重启和数据保留结果。
+
+`install.sh` 默认仍安装 v1.6.0。已安装 v1.8.0 内部体验版的用户需备份本地库、偏好和旧应用，退出后用正式版 DMG 手动替换。Sparkle 不会提示同版本更新。
 
 Sparkle EdDSA 签名只验证更新来源和完整性，不能替代 Apple 公证或赋予应用 TeamIdentifier。详见[快捷指令限制](SHORTCUTS.md)。
 
 只在本机使用 Sparkle 2.9.6 的专用 Keychain 账户 `com.aniketbudhwani.budsbar.updates` 签名。`Resources/SparklePublicKey.txt` 仅保存公钥；私钥由维护者在仓库外备份，不能提交、写入 CI、诊断或安装包。备份未确认时不要公开发布。保留 `com.aniketbudhwani.budsbar`、正式 feed、公钥、macOS 26 最低要求。
 
-历史 v1.8 内部测试机先备份本地库、偏好和旧 App，再手动换装，不能依赖 Sparkle 自动降级。
-
 <details>
-<summary>独立 Developer ID 候选构建与验收（不用于上述公开更新）</summary>
+<summary>历史 v1.7.0 Developer ID 候选流程（不适用于公开版）</summary>
 
 ## 候选源码与历史资产
 
-准备和复核只接受 `1.7.0`，`Resources/Info.plist` 的 `CFBundleShortVersionString` 和 `CFBundleVersion` 均须与参数一致。使用[正式发行说明](RELEASE_NOTES_v1.7.0.md)。
+下列 prepare-release.sh 和 verify-release.sh 命令仅供历史参考。脚本限定版本为 `1.7.0`，`Resources/Info.plist` 的 `CFBundleShortVersionString` 和 `CFBundleVersion` 均须与参数一致。使用[正式发行说明](RELEASE_NOTES_v1.7.0.md)。
 
 确认待发布源码已提交、工作树干净，记录完整候选 SHA。准备脚本拒绝覆盖已存在的版本目录；如已有同版本资产，在独立源码目录生成新候选，分别保留资产和 SHA。当前开发工作树的未完成并行改动不得混入正式候选。
 

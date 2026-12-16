@@ -39,6 +39,9 @@ def configure(info, configuration, key, test_build=False, test_feed=None):
             "NSAllowsLocalNetworking": True,
             "NSExceptionDomains": {"localhost": {"NSExceptionAllowsInsecureHTTPLoads": True}}
         }
+    version = result.get("CFBundleShortVersionString")
+    if not version or result.get("CFBundleVersion") != version:
+        raise ValueError("CFBundleVersion must match CFBundleShortVersionString")
     if result.get("CFBundleIdentifier") != BUNDLE_ID:
         raise ValueError("Bundle ID changed")
     if result.get("SUFeedURL") != FEED:

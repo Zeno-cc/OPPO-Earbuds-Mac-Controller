@@ -4,7 +4,7 @@ struct WhatsNewView: View {
     /// One width for every release panel, so the copy wraps predictably instead of being
     /// squeezed into a fixed window height.
     static let contentWidth: CGFloat = 400
-    static let version = "1.7.0"
+    static let version = "1.8.0"
     static let title = "v\(version) 新功能"
 
     let dismiss: () -> Void
@@ -16,15 +16,15 @@ struct WhatsNewView: View {
                 VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
                     Text(Self.title)
                         .font(.system(size: PanelDesignTokens.deviceNameSize, weight: .semibold))
-                    Text("耳机场景，Mac 工作流")
+                    Text("声音有回应")
                         .foregroundStyle(.secondary)
                 }
             }
 
-            feature("快捷指令", symbol: "command", detail: "公开版不支持快捷指令。可在菜单栏应用场景、切换降噪和游戏模式。使用有效 Apple 开发证书自行签名后，可尝试使用快捷指令。")
-            feature("Mac 音频搭配", symbol: "speaker.wave.2", detail: "按需绑定 Mac 的输入和输出设备。恢复时保留你手动更改的选择。")
-            feature("连接诊断", symbol: "stethoscope", detail: "分别查看蓝牙、控制通道和有效数据；先预览脱敏 JSON，再选择文件去向。")
-            feature("场景与个人 EQ", symbol: "slider.horizontal.3", detail: "保存常用设置为场景，逐项查看应用结果。个人 EQ 支持导入、导出和草稿保护。")
+            feature("降噪与通透", symbol: "waveform", detail: "耳机确认切换后，降噪波纹向内收，通透波纹向外展开。")
+            feature("重连与电量", symbol: "earbuds", detail: "重新连上时，双耳图标轻轻靠拢。电量条随读数填充，充电时闪过一道亮光。")
+            feature("调整 EQ", symbol: "slider.horizontal.3", detail: "拖动滑块，曲线跟着变化。松手时，曲线像琴弦一样轻颤。")
+            feature("场景进度", symbol: "checkmark.circle", detail: "逐项查看执行结果。全部满足后才显示勾号。选择床形图标可指定睡眠动效。")
 
             PanelDivider()
             HStack {

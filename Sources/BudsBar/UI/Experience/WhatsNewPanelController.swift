@@ -3,8 +3,10 @@ import SwiftUI
 
 enum WhatsNewPresentationPolicy {
     static func requestIfNeeded(version: String, settings: AppSettings) -> Bool {
-        guard !settings.hasSeenWhatsNew(version: version) else { return false }
-        settings.markWhatsNewSeen(version: version)
+        // The earlier internal 1.8.0 introduced a different feature set.
+        let seenID = version == "1.8.0" ? "1.8.0-motion" : version
+        guard !settings.hasSeenWhatsNew(version: seenID) else { return false }
+        settings.markWhatsNewSeen(version: seenID)
         return true
     }
 }

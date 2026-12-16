@@ -215,6 +215,7 @@ final class Buds: NSObject {
     private var protocolProfile: BudsProtocol.Profile = .unknown
     private var controlTransport: RFCOMMTransport?
     private var earbudsSession: EarbudsSession?
+    var responseSessionID: UUID? { earbudsSession?.sessionID }
     @ObservationIgnored private var storedCommandService: BudsCommandService?
     private(set) var isDeviceWriteBusy = false
 

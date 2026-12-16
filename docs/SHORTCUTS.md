@@ -1,6 +1,6 @@
 # macOS 快捷指令
 
-公开 DMG 和 Sparkle 更新 ZIP 中的同一份应用采用 ad hoc 临时签名，不含个人证书，未经过 Apple 公证。macOS 可能拒绝打开应用。**本版无法使用 macOS「快捷指令」。** 详见[发行说明](RELEASE_NOTES_v1.7.0.md)。
+v1.8.0 公开 DMG 和 Sparkle 更新 ZIP 中的同一份应用采用 ad hoc 临时签名，不含个人证书，未经过 Apple 公证。macOS 可能拒绝打开应用。**公开版无法使用 macOS「快捷指令」动作。** 请使用菜单栏控制或自定义快捷键。详见[发行说明](RELEASE_NOTES_v1.8.0.md)。
 
 ## 内部测试与历史记录
 

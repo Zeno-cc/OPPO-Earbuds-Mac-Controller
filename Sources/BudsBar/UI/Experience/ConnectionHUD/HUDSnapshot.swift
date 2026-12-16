@@ -1,6 +1,7 @@
 import BudsCore
 
 struct HUDSnapshot: Equatable {
+    let generation: UInt64
     let deviceName: String
     let isConnected: Bool
     let battery: BatteryPresentation
@@ -14,6 +15,7 @@ struct HUDSnapshot: Equatable {
     /// Explicit form, for callers that already hold the pieces.
     init(deviceName: String, isConnected: Bool, battery: BatteryPresentation,
          noiseControlText: String? = nil, equalizerText: String? = nil) {
+        generation = 0
         self.deviceName = deviceName
         self.isConnected = isConnected
         self.battery = battery
@@ -23,6 +25,7 @@ struct HUDSnapshot: Equatable {
 
     @MainActor
     init(buds: Buds, event: ConnectionHUDEvent) {
+        generation = buds.connectionGeneration
         deviceName = buds.name
         isConnected = buds.isConnected
 

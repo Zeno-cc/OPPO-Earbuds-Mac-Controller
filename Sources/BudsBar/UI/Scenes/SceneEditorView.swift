@@ -479,10 +479,11 @@ struct SceneEditorView: View {
                 .textFieldStyle(.roundedBorder).focused($nameFocused)
                 .onSubmit { Task { await model.saveShortcut() } }
             Picker("图标", selection: field(\.icon, fallback: "slider.horizontal.3")) {
-                ForEach(["slider.horizontal.3", "moon.fill", "music.note", "gamecontroller", "person.2", "headphones"], id: \.self) {
+                ForEach(["slider.horizontal.3", "moon.fill", "bed.double.fill", "music.note", "gamecontroller", "person.2", "headphones"], id: \.self) {
                     Label(iconTitle($0), systemImage: $0).tag($0)
                 }
             }
+            .help("睡眠图标优先使用睡眠动效。换回其他图标后，依次按游戏、EQ、通勤、专注和听歌模板选择动效。")
             PanelDivider()
             Picker("降噪", selection: Binding(
                 get: { SceneEditorNoiseChoice(target: model.draft?.noise ?? .keep) },
@@ -651,6 +652,7 @@ struct SceneEditorView: View {
     }
     private func iconTitle(_ symbol: String) -> String {
         switch symbol {
+        case "bed.double.fill": return "睡眠（使用睡眠动效）"
         case "moon.fill": return "专注"
         case "music.note": return "音乐"
         case "gamecontroller": return "游戏"

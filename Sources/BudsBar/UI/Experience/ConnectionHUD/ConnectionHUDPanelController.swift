@@ -5,6 +5,7 @@ final class ConnectionHUDViewModel: ObservableObject {
     @Published var event: ConnectionHUDEvent = .connected
     @Published var snapshot: HUDSnapshot?
     @Published var presentationState: HUDPresentationState = .hidden
+    @Published var responseInstance: UInt64 = 0
     @Published var connectedPulseTrigger = 0
     @Published var reduceMotion = false
     @Published var isHovered = false
@@ -55,6 +56,7 @@ final class ConnectionHUDPanelController: NSObject {
         let replacing = visibleEvent != nil
         presentationGeneration += 1
         cancelTransition()
+        model.responseInstance &+= 1
         model.event = event
         model.snapshot = snapshot
         visibleEvent = event

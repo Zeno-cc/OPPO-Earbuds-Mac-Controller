@@ -56,6 +56,7 @@ enum SceneBindingPreparation: Equatable {
 @Observable @MainActor
 final class SceneCoordinator {
     private(set) var scenes: [SceneDefinition] = []
+    @ObservationIgnored private(set) var responseStyle = SceneResponseStyle.generic
     private(set) var status: SceneExecutionState?
     private(set) var bindingPreparation: SceneBindingPreparation = .idle
     /// Includes partial creation: createdCurve is not a ready binding until activation confirms.
@@ -274,6 +275,7 @@ final class SceneCoordinator {
         let state = SceneExecutionState(scene: scene, source: source, sessionID: current.sessionID,
             generation: current.state.connectionGeneration, acceptedAt: now())
         let run = SceneRunHandle(state)
+        responseStyle = SceneResponseStyle(scene)
         observeForDiagnostics(run)
         active = run
         activeScene = scene

@@ -21,6 +21,7 @@ struct NoiseControlSection: View {
                 isEnabled: canSwitchModes,
                 isBusy: isNoisePending,
                 accessibilityLabel: "降噪模式",
+                responseBuds: buds,
                 label: { $0.label },
                 action: { buds.set(mode: $0) })
 
@@ -33,6 +34,7 @@ struct NoiseControlSection: View {
                     isEnabled: canSwitchModes,
                     isBusy: isNoisePending,
                     accessibilityLabel: "降噪强度",
+                    responseBuds: buds,
                     label: { $0.label },
                     action: { buds.set(ancLevel: $0) })
                 .help(buds.ancLevel?.detail ?? "降噪强度未知")

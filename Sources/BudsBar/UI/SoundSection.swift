@@ -22,16 +22,7 @@ struct SoundSection: View {
                     }
                 }
 
-                CompactSegmentedControl(
-                    values: EQPreset.allCases,
-                    selection: currentEqualizer,
-                    pendingValue: buds.pendingEqualizer,
-                    size: .secondary,
-                    isEnabled: canControlSoundFeatures,
-                    isBusy: isEqualizerPending,
-                    accessibilityLabel: "均衡器预设",
-                    label: { $0.label },
-                    action: { buds.set(equalizer: $0) })
+                EQPresetControl(buds: buds, selection: currentEqualizer, isBusy: isEqualizerPending)
 
                 featureStatus(
                     buds.equalizerFeature,

@@ -59,7 +59,11 @@ final class PanelWindowPreviewTests: XCTestCase {
     @MainActor
     private func draw(_ name: String, buds: Buds, scenes: SceneCoordinator,
                       scheme: ColorScheme) async throws -> NSSize {
-        let root = PanelView(buds: buds, scenes: scenes, manageScenes: {}, applyScene: { _ in },
+        // The offscreen panel never receives NSPopoverDelegate callbacks.
+        let panelBattery = PanelBatteryPresentation()
+        panelBattery.didShow()
+        let root = PanelView(buds: buds, scenes: scenes, panelBattery: panelBattery,
+                             manageScenes: {}, applyScene: { _ in },
                              refreshOnAppear: false)
             .fixedSize(horizontal: false, vertical: true)
             .environment(UpdateCoordinator())
