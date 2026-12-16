@@ -21,7 +21,7 @@ struct WhatsNewView: View {
                 }
             }
 
-            feature("快捷指令", symbol: "command", detail: "应用场景、设置降噪、设置游戏模式或查询耳机状态。写入操作会等待耳机确认。")
+            feature("快捷指令", symbol: "command", detail: "公开版不支持快捷指令。可在菜单栏应用场景、切换降噪和游戏模式。使用有效 Apple 开发证书自行签名后，可尝试使用快捷指令。")
             feature("Mac 音频搭配", symbol: "speaker.wave.2", detail: "按需绑定 Mac 的输入和输出设备。恢复时保留你手动更改的选择。")
             feature("连接诊断", symbol: "stethoscope", detail: "分别查看蓝牙、控制通道和有效数据；先预览脱敏 JSON，再选择文件去向。")
             feature("场景与个人 EQ", symbol: "slider.horizontal.3", detail: "保存常用设置为场景，逐项查看应用结果。个人 EQ 支持导入、导出和草稿保护。")
