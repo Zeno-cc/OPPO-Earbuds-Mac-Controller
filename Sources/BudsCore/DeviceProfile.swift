@@ -1,6 +1,6 @@
 import Foundation
 
-public struct DeviceIdentity: Equatable {
+public struct DeviceIdentity: Equatable, Sendable {
     public var advertisedName: String?
     public var modelIdentifier: String?
     public var address: String?
@@ -14,7 +14,7 @@ public struct DeviceIdentity: Equatable {
     }
 }
 
-public struct DeviceCapabilities: OptionSet, Equatable {
+public struct DeviceCapabilities: OptionSet, Equatable, Sendable {
     public let rawValue: Int
 
     public init(rawValue: Int) { self.rawValue = rawValue }
@@ -60,7 +60,7 @@ public enum DeviceProfileRegistry {
 }
 
 extension BudsProtocol {
-    public enum Profile: String, Equatable, Codable {
+    public enum Profile: String, Equatable, Codable, Sendable {
         case t500Pro
         case encoAir5Pro
         case encoFree4
@@ -208,7 +208,7 @@ extension BudsProtocol {
         }
     }
 
-    public enum SyncFeature: Equatable {
+    public enum SyncFeature: Equatable, Sendable {
         case battery
         case deviceInformation
         case equalizer

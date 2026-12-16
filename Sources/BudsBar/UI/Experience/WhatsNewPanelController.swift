@@ -17,15 +17,16 @@ enum WhatsNewPanelPositioning {
     }
 }
 
+@MainActor
 final class WhatsNewPanelController {
-    private let panel: NSPanel
+    let panel: NSPanel
 
     /// Exposed for tests: the panel must never be shorter than the copy it holds.
     var contentSize: NSSize { panel.contentView?.frame.size ?? panel.frame.size }
 
     init() {
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: WhatsNewView.contentWidth + 40, height: 480),
+            contentRect: NSRect(x: 0, y: 0, width: WhatsNewView.contentWidth, height: 480),
             styleMask: [.titled, .closable, .utilityWindow],
             backing: .buffered,
             defer: true)
@@ -39,8 +40,8 @@ final class WhatsNewPanelController {
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let hosting = NSHostingController(rootView: WhatsNewView {
-            panel.close()
+        let hosting = NSHostingController(rootView: WhatsNewView { [weak panel] in
+            panel?.close()
         })
         hosting.sizingOptions = [.preferredContentSize]
         panel.contentViewController = hosting

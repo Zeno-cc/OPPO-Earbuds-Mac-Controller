@@ -1,6 +1,6 @@
 import Foundation
 
-public enum NoiseMode: String, CaseIterable, Identifiable, Codable {
+public enum NoiseMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case noiseCancellation
     case off
     case transparency
@@ -28,7 +28,7 @@ public enum NoiseMode: String, CaseIterable, Identifiable, Codable {
 /// offers a fourth, Smart, which picks a level for you.
 /// Declared strongest-first, matching realme Link's own order — `allCases` is what the
 /// picker renders, and it is deliberately not the wire order.
-public enum ANCLevel: String, CaseIterable, Identifiable, Codable {
+public enum ANCLevel: String, CaseIterable, Identifiable, Codable, Sendable {
     case max
     case moderate
     case mild
@@ -57,7 +57,7 @@ public enum ANCLevel: String, CaseIterable, Identifiable, Codable {
 
 /// The three factory equalizer presets exposed by OPPO Enco Air5 Pro.
 /// Custom equalizer curves are intentionally outside the v1.2 scope.
-public enum EQPreset: UInt8, CaseIterable, Identifiable, Codable {
+public enum EQPreset: UInt8, CaseIterable, Identifiable, Codable, Sendable {
     case original = 0x00
     case vocals = 0x02
     case bass = 0x01
@@ -129,7 +129,7 @@ public enum BudsProtocol {
         case gameMode(Bool)
     }
 
-    public enum BatterySlot: UInt8 {
+    public enum BatterySlot: UInt8, Sendable {
         case left = 0x01
         case right = 0x02
         case enclosure = 0x03
@@ -141,7 +141,7 @@ public enum BudsProtocol {
     /// The semantic values deliberately have no raw wire representation: T500 reports
     /// `00/03`, while Air5 reports `04/05`. Transitional values such as Air5 `07` remain
     /// unknown and invalidate the affected bud's current placement.
-    public enum BudPlacement: Equatable {
+    public enum BudPlacement: Equatable, Sendable {
         case inCase
         case inUse
     }

@@ -112,6 +112,14 @@ struct HUDPresentationLifecycle {
 }
 
 enum HUDPanelLayout {
+    // The attached outline adds a 12 pt shoulder on each side.
+    static let attachedCanvas = NSSize(width: 256, height: 58)
+
+    static func attachedSize(for event: ConnectionHUDEvent) -> NSSize {
+        event == .unexpectedDisconnected ? NSSize(width: 232, height: 44) : attachedCanvas
+    }
+
+    static let maximumSize = NSSize(width: 350, height: 120)
     static let compactSize = NSSize(width: 268, height: 64)
 
     static func expandedSize(
@@ -123,7 +131,7 @@ enum HUDPanelLayout {
             return NSSize(width: 330, height: 92)
         }
         if hasBattery && hasMode {
-            return NSSize(width: 350, height: 120)
+            return maximumSize
         }
         if hasBattery || hasMode {
             return NSSize(width: 350, height: 108)

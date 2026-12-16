@@ -14,17 +14,7 @@ actor CoreAudioHardwareClient: AudioHardwareClient {
     private var monitoringID: UUID?
     private let system = AudioObjectID(kAudioObjectSystemObject)
 
-    deinit {
-        continuation?.finish()
-        let registrations = registrations
-        let queue = listenerQueue
-        queue.async {
-            for var registration in registrations {
-                _ = AudioObjectRemovePropertyListenerBlock(registration.objectID,
-                    &registration.address, queue, registration.block)
-            }
-        }
-    }
+    isolated deinit { stop() }
 
     func startMonitoring() async throws -> AsyncStream<AudioHardwareEvent> {
         stop()
@@ -118,11 +108,11 @@ actor CoreAudioHardwareClient: AudioHardwareClient {
     private func resolve(_ uid: String) throws -> AudioObjectID {
         var property = address(kAudioHardwarePropertyTranslateUIDToDevice)
         let string = uid as CFString
-        var qualifier = Unmanaged.passUnretained(string)
         var id = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         // HAL borrows a CFStringRef stored in the qualifier buffer, not the CF object itself.
-        try withExtendedLifetime(string) {
+        try withExtendedLifetime(string) { borrowed in
+            var qualifier = Unmanaged.passUnretained(borrowed)
             try withUnsafePointer(to: &qualifier) { pointer in
                 try check(AudioObjectGetPropertyData(system, &property,
                     UInt32(MemoryLayout<Unmanaged<CFString>>.size), pointer, &size, &id), "解析设备")

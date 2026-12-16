@@ -69,17 +69,83 @@ fi
         path.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
         path.chmod(0o755)
 
-    def run_install(self, failure=""):
+    def run_install(self, failure="", candidate=False):
         env = dict(os.environ, PATH=f"{self.bin}:/usr/bin:/bin:/usr/sbin:/sbin",
                    INSTALL_FIXTURE=str(self.source), INSTALL_FAILURE=failure,
                    INSTALL_LAUNCH_LOG=str(self.root / "launched"))
-        return subprocess.run(["/bin/sh", str(ROOT / "install.sh"), str(self.destination)],
+        script = ROOT / "install.sh"
+        args = []
+        if candidate:
+            script = self.root / "install.sh"
+            shutil.copy(ROOT / "install.sh", script)
+            image = self.root / "candidate.dmg"
+            image.touch()
+            args = ["--candidate", str(image)]
+            scripts = self.root / "scripts"
+            scripts.mkdir()
+            (scripts / "verify-app-bundle.sh").write_text(
+                'set -eu\n[ "$2" = --distribution ] || exit 64\n'
+                'echo "$1" >> "$INSTALL_LAUNCH_LOG.checks"\n'
+                'case "$INSTALL_FAILURE:$1" in\n'
+                '    distribution:*/mount/*.app) exit 71 ;;\n'
+                '    staged-distribution:*/new.app) exit 72 ;;\n'
+                'esac\n')
+            plist = self.source / "Contents/Info.plist"
+            info = plistlib.loads(plist.read_bytes())
+            if self.old.exists():
+                (self.old / "Contents").mkdir()
+                (self.old / "Contents/Info.plist").write_bytes(plist.read_bytes())
+            info.update(CFBundleVersion="1.7.0", CFBundleShortVersionString="1.7.0")
+            plist.write_bytes(plistlib.dumps(info))
+            self.stub("curl", "exit 1")
+            self.stub("xattr", "exit 1")
+        return subprocess.run(["/bin/sh", str(script), *args, str(self.destination)],
                               env=env, capture_output=True, text=True)
 
     def assert_preserved(self):
         self.assertEqual((self.old / "previous-content").read_text(), "working installation")
         self.assertFalse((self.root / "launched").exists())
         self.assertEqual(list(self.destination.glob(".budsbar-install.*")), [])
+
+    def test_candidate_upgrade_from_published_version(self):
+        result = self.run_install(candidate=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        info = plistlib.loads((self.old / "Contents/Info.plist").read_bytes())
+        self.assertEqual(info["CFBundleVersion"], "1.7.0")
+        self.assertEqual(len((self.root / "launched.checks").read_text().splitlines()), 2)
+        self.assertTrue((self.root / "launched").exists())
+
+    def test_candidate_first_install(self):
+        shutil.rmtree(self.old)
+        result = self.run_install(candidate=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.old / "Contents/MacOS/BudsBar").exists())
+
+    def test_candidate_distribution_failure_preserves_published_app(self):
+        result = self.run_install("distribution", candidate=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 71, result.stderr)
+        self.assertEqual(len((self.root / "launched.checks").read_text().splitlines()), 1)
+        self.assert_preserved()
+
+    def test_staged_distribution_failure_preserves_published_app(self):
+        result = self.run_install("staged-distribution", candidate=True)
+        self.assertEqual(result.returncode, 72, result.stderr)
+        self.assertEqual(len((self.root / "launched.checks").read_text().splitlines()), 2)
+        self.assert_preserved()
+
+    def test_candidate_launch_failure_restores_published_app(self):
+        self.stub("open", "exit 1")
+        self.assertNotEqual(self.run_install(candidate=True).returncode, 0)
+        self.assert_preserved()
+        info = plistlib.loads((self.old / "Contents/Info.plist").read_bytes())
+        self.assertEqual(info["CFBundleVersion"], "1.6.0")
+
+    def test_published_installer_refuses_downgrade(self):
+        (self.old / "Contents").mkdir()
+        (self.old / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleVersion": "1.7.0"}))
+        self.assertNotEqual(self.run_install().returncode, 0)
+        self.assert_preserved()
 
     def test_invalid_bundle_does_not_replace_old_app(self):
         info_path = self.source / "Contents/Info.plist"

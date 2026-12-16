@@ -70,9 +70,15 @@ public final class CommandQueue {
 
     public convenience init(transport: any ControlTransport,
                             pacing: TimeInterval = 0.2) {
-        self.init(transport: transport, pacing: pacing) { delay, action in
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action)
-        }
+        self.init(transport: transport, pacing: pacing, scheduler: Self.scheduleOnMain)
+    }
+
+    // Production callbacks own non-Sendable session state. Both scheduling and
+    // execution must stay on main. Injected clocks retain their synchronous API.
+    public static func scheduleOnMain(after delay: TimeInterval, action: @escaping () -> Void) {
+        MainActor.preconditionIsolated()
+        let work = DispatchWorkItem(block: action)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     public init(transport: any ControlTransport,

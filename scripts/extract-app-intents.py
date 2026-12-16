@@ -55,8 +55,14 @@ def generate(bin_directory, resources_directory):
             target = flags[flags.index("-target") + 1]
             if "-sdk" in flags:
                 sdk = Path(flags[flags.index("-sdk") + 1])
+            # Direct -frontend invocation bypasses the driver's macro search paths.
+            # Use the SDK and compiler from this build, keeping SwiftPM's CLT flags.
+            for usr in (sdk.parent.parent / "usr", Path(command["executable"]).parent.parent):
+                plugins = usr / "lib/swift/host/plugins"
+                if plugins.is_dir() and str(plugins) not in flags:
+                    flags.extend(["-plugin-path", str(plugins)])
             protocols = work / "protocols.json"
-            protocols.write_text(json.dumps(["AppIntent", "AppEntity", "AppEnum", "AppShortcutsProvider"]))
+            protocols.write_text(json.dumps(["AppIntent", "AppEntity", "EntityQuery", "AppEnum", "AppShortcutsProvider"]))
             value_paths = [work / "BudsBar.swiftconstvalues"]
             invocation = [command["executable"], "-frontend", "-emit-module",
                           "-module-name", "BudsBar", "-I", command["importPath"], *flags,

@@ -1,9 +1,9 @@
 import Foundation
 
-public enum CustomEQAction: UInt8 { case create = 1, update = 2, delete = 3 }
+public enum CustomEQAction: UInt8, Sendable { case create = 1, update = 2, delete = 3 }
 
 /// Wire fields verified against the installed official plugin's EqInfo and command parser.
-public struct CustomEqualizer: Equatable {
+public struct CustomEqualizer: Equatable, Sendable {
     public let name: String
     public let frequencies: [UInt16]
     public let gains: [Int8]

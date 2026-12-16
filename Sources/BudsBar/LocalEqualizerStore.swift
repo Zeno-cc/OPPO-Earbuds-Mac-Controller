@@ -35,6 +35,33 @@ struct EqualizerLibrary: Codable, Equatable {
     var scenes: [SceneDefinition] = []
 }
 
+extension LocalEqualizerScheme {
+    func deletionLabel(in schemes: [LocalEqualizerScheme]) -> String {
+        let matches = schemes.filter { $0.name == name }
+        guard matches.count > 1, let index = matches.firstIndex(where: { $0.id == id }) else { return name }
+        return "\(name)（\(index + 1)/\(matches.count)）"
+    }
+}
+
+struct LocalEQDeletion {
+    let ids: Set<UUID>
+    let library: EqualizerLibrary
+
+    var message: String {
+        let names = library.schemes.filter { ids.contains($0.id) }.map { $0.deletionLabel(in: library.schemes) }
+        let scenes = library.scenes.filter {
+            guard case .customSnapshot(let snapshot) = $0.eq,
+                  let id = snapshot.sourceSchemeID else { return false }
+            return ids.contains(id)
+        }.map(\.name)
+        func summary(_ items: [String]) -> String {
+            items.prefix(4).joined(separator: "、") + (items.count > 4 ? "等" : "")
+        }
+        let references = scenes.isEmpty ? "无场景引用。" : "\(scenes.count) 个引用场景将保留快照（\(summary(scenes))）。"
+        return "仅从 Mac 删除：\(summary(names))。\n\(references)\n保留当前草稿，不影响耳机曲线。"
+    }
+}
+
 struct LibrarySnapshot: Equatable {
     let library: EqualizerLibrary
     let readOnlyReason: String?
@@ -45,10 +72,10 @@ struct LibrarySnapshot: Equatable {
 enum LibraryRecoverySource: String { case library, backup, legacy }
 
 /// Every default facade shares this actor, including SceneStore.
-final class LocalEqualizerStore {
+final class LocalEqualizerStore: Sendable {
     static let storageKey = "localEqualizerSchemes"
     static let migrationKey = "localEqualizerLibrarySchema1Migrated"
-    private static let sharedWriter = LibraryWriter(defaults: .standard, directory:
+    private static let sharedWriter = LibraryWriter(directory:
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("com.aniketbudhwani.budsbar", isDirectory: true))
     let writer: LibraryWriter
@@ -71,9 +98,9 @@ final class LocalEqualizerStore {
 
     init() { writer = Self.sharedWriter }
 
-    /// Tests/custom stores must supply BOTH isolated defaults and a directory.
-    init(defaults: UserDefaults, directory: URL, fault: ((LibraryWriteStage) throws -> Void)? = nil) {
-        writer = LibraryWriter(defaults: defaults, directory: directory, fault: fault)
+    /// Tests/custom stores must supply BOTH an isolated suite and a directory.
+    init(suiteName: String, directory: URL, fault: (@Sendable (LibraryWriteStage) throws -> Void)? = nil) {
+        writer = LibraryWriter(suiteName: suiteName, directory: directory, fault: fault)
     }
 
     func snapshot() async throws -> LibrarySnapshot { try await writer.snapshot() }
@@ -111,6 +138,10 @@ final class LocalEqualizerStore {
     @discardableResult
     func duplicate(id: UUID, name: String? = nil) async throws -> LocalEqualizerScheme {
         try await writer.duplicateScheme(id: id, name: name)
+    }
+
+    func delete(_ plan: LocalEQDeletion) async throws {
+        try await writer.deleteSchemes(ids: plan.ids, expected: plan.library)
     }
 
     func delete(id: UUID) async throws { try await writer.deleteScheme(id: id) }

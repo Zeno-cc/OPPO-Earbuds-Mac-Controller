@@ -205,13 +205,13 @@ final class LibraryMigrationTests: XCTestCase {
             let initial = fixture.store()
             let saved = try await initial.save(.newCurve(name: "保留"))
             let before = try Data(contentsOf: fixture.primary)
-            let faulty = fixture.store { point in
+            let faulty = fixture.store { [directory = fixture.directory, primary = fixture.primary] point in
                 guard point == stage else { return }
                 let url: URL
                 if stage == .temporaryWritten {
-                    url = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: fixture.directory,
+                    url = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: directory,
                         includingPropertiesForKeys: nil).first { $0.pathExtension == "tmp" })
-                } else { url = fixture.primary }
+                } else { url = primary }
                 try Data("corrupted during write".utf8).write(to: url)
             }
             await expectLibraryError { _ = try await faulty.save(.newCurve(name: "不会伪报成功")) }
@@ -232,7 +232,7 @@ final class LibraryMigrationTests: XCTestCase {
         let original = fixture.defaults.data(forKey: LocalEqualizerStore.storageKey)
         let blocked = fixture.directory.appendingPathComponent("file-instead-of-directory")
         try Data("occupied".utf8).write(to: blocked)
-        let store = LocalEqualizerStore(defaults: fixture.defaults, directory: blocked)
+        let store = LocalEqualizerStore(suiteName: fixture.suite, directory: blocked)
         let recovery = try await store.snapshot()
         XCTAssertTrue(recovery.isReadOnly)
         XCTAssertEqual(recovery.recoverySource, .legacy)

@@ -5,100 +5,73 @@ struct SoundSection: View {
     @Bindable var buds: Buds
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing16) {
-            // The equalizer annotation rides on the section title's baseline instead of
-            // holding a row of its own, which is one whole row of height the panel gets back.
-            HStack(alignment: .firstTextBaseline, spacing: PanelDesignTokens.spacing8) {
-                SectionHeader("音效")
-                Spacer(minLength: PanelDesignTokens.spacing8)
-                if buds.supportsEqualizer {
-                    Label("大师调音", systemImage: "slider.horizontal.3")
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .labelStyle(.titleAndIcon)
-                        .accessibilityLabel("大师调音")
-                }
-            }
-
+        VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
             if buds.supportsEqualizer {
-                VStack(alignment: .leading, spacing: PanelDesignTokens.spacing12) {
-                    CompactSegmentedControl(
-                        values: EQPreset.allCases,
-                        selection: currentEqualizer,
-                        pendingValue: buds.pendingEqualizer,
-                        size: .secondary,
-                        isEnabled: canControlSoundFeatures,
-                        isBusy: isEqualizerPending,
-                        accessibilityLabel: "均衡器预设",
-                        label: { $0.label },
-                        action: { buds.set(equalizer: $0) })
-
-                    featureStatus(
-                        buds.equalizerFeature,
-                        refresh: buds.soundRefresh[.equalizer] ?? .idle,
-                        pending: isEqualizerPending,
-                        loadingText: "正在读取均衡器…")
-                    if let message = buds.operations[.equalizer]?.phase.message {
-                        Text(message).font(.caption).foregroundStyle(.secondary)
-                    }
-                    if case .ready(let curves) = buds.customEqualizerFeature,
-                       let selected = curves.first(where: \.isSelected) {
-                        Text("自定义：\(selected.name)").font(.caption).foregroundStyle(.secondary)
-                    } else if buds.unknownEqualizerMode != nil {
-                        Text("当前均衡器模式暂未识别")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                HStack {
+                    SectionHeader("音效")
+                    Spacer()
                     if buds.supportsCustomEqualizer {
                         Button {
                             buds.onCustomEqualizerRequested?()
                         } label: {
-                            HStack(spacing: PanelDesignTokens.spacing8) {
-                                Image(systemName: "slider.vertical.3")
-                                    .foregroundStyle(.secondary)
-                                Text("自定义均衡器")
-                                    .font(.subheadline.weight(.medium))
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, PanelDesignTokens.spacing12)
-                            .frame(height: PanelDesignTokens.primaryControlHeight)
-                            .background(.primary.opacity(PanelDesignTokens.controlFillOpacity),
-                                        in: RoundedRectangle(cornerRadius: PanelDesignTokens.controlRadius))
-                            .contentShape(Rectangle())
+                            Label("自定义均衡器", systemImage: "slider.vertical.3")
+                                .font(.callout)
                         }
-                        .buttonStyle(PanelPressButtonStyle())
+                        .buttonStyle(.borderless)
                         .help("编辑耳机曲线或 Mac 本地方案")
                     }
                 }
-            }
 
-            if buds.supportsEqualizer && buds.supportsGameMode {
-                Divider()
-                    .opacity(PanelDesignTokens.dividerOpacity)
+                CompactSegmentedControl(
+                    values: EQPreset.allCases,
+                    selection: currentEqualizer,
+                    pendingValue: buds.pendingEqualizer,
+                    size: .secondary,
+                    isEnabled: canControlSoundFeatures,
+                    isBusy: isEqualizerPending,
+                    accessibilityLabel: "均衡器预设",
+                    label: { $0.label },
+                    action: { buds.set(equalizer: $0) })
+
+                featureStatus(
+                    buds.equalizerFeature,
+                    refresh: buds.soundRefresh[.equalizer] ?? .idle,
+                    pending: isEqualizerPending,
+                    loadingText: "正在读取均衡器…")
+                if let message = buds.operations[.equalizer]?.phase.message {
+                    Text(message).font(.caption).foregroundStyle(.secondary)
+                }
+                if case .ready(let curves) = buds.customEqualizerFeature,
+                   let selected = curves.first(where: \.isSelected) {
+                    Text("自定义：\(selected.name)").font(.caption).foregroundStyle(.secondary)
+                } else if buds.unknownEqualizerMode != nil {
+                    Text("当前均衡器模式暂未识别")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if buds.supportsGameMode {
+                    PanelDivider()
+                }
             }
 
             if buds.supportsGameMode {
                 gameModeRow
+                    .frame(minHeight: 26)
+                    .help("降低游戏声音延迟")
             }
         }
     }
 
     private var gameModeRow: some View {
-        HStack(alignment: .top, spacing: PanelDesignTokens.spacing12) {
-            Image(systemName: "gamecontroller.fill")
+        HStack(spacing: PanelDesignTokens.spacing8) {
+            Image(systemName: "gamecontroller")
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 20, height: 20)
-                .padding(.top, 2)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
                 Text("游戏模式")
                     .font(.subheadline.weight(.medium))
-                Text("降低游戏声音延迟")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 featureStatus(
                     buds.gameModeFeature,
                     refresh: buds.soundRefresh[.gameMode] ?? .idle,

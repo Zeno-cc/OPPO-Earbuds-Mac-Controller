@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Synchronization
 import XCTest
 @testable import BudsCore
 @testable import BudsBar
@@ -45,10 +46,10 @@ final class SceneEditorTests: XCTestCase {
         let coordinator: SceneCoordinator
         let model: SceneEditorModel
 
-        init(connected: Bool = false, fault: ((LibraryWriteStage) throws -> Void)? = nil) {
+        init(connected: Bool = false, fault: (@Sendable (LibraryWriteStage) throws -> Void)? = nil) {
             directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
             defaults = UserDefaults(suiteName: suite)!
-            library = LocalEqualizerStore(defaults: defaults, directory: directory, fault: fault)
+            library = LocalEqualizerStore(suiteName: suite, directory: directory, fault: fault)
             if connected {
                 session = EarbudsSession(profile: .encoAir5Pro, transport: transport,
                     now: { [clock] in clock.now }, scheduler: clock.schedule)
@@ -175,9 +176,9 @@ final class SceneEditorTests: XCTestCase {
     @MainActor
     func testContinuingDuringActualAsyncSaveWithdrawsThePendingClose() async throws {
         for useEscape in [false, true] {
-            var duringWrite: (@MainActor () async -> Void)?
+            let duringWrite = Mutex<(@MainActor @Sendable () async -> Void)?>(nil)
             let h = Harness(fault: { stage in
-                guard stage == .temporaryWritten, let action = duringWrite else { return }
+                guard stage == .temporaryWritten, let action = duringWrite.withLock({ $0 }) else { return }
                 // Pause only the isolated file actor, giving the user action a
                 // deterministic suspension point before the real commit completes.
                 let resumed = DispatchSemaphore(value: 0)
@@ -186,7 +187,7 @@ final class SceneEditorTests: XCTestCase {
                     throw CocoaError(.fileWriteUnknown)
                 }
             })
-            defer { duringWrite = nil; h.cleanUp() }
+            defer { duringWrite.withLock { $0 = nil }; h.cleanUp() }
             await h.model.load()
             h.model.request(.new(.focus))
             let initialSave = await h.model.save()
@@ -195,14 +196,15 @@ final class SceneEditorTests: XCTestCase {
             var closes = 0
             h.model.closeWindow = { closes += 1 }
             h.model.request(.close)
-            duringWrite = {
+            let action: @MainActor @Sendable () async -> Void = {
                 XCTAssertTrue(h.model.localBusy)
                 if useEscape { h.model.escape() }
                 else { await h.model.resolveUnsaved(.keepEditing) }
                 XCTAssertNil(h.model.pendingDestination)
             }
+            duringWrite.withLock { $0 = action }
             await h.model.resolveUnsaved(.save)
-            duringWrite = nil
+            duringWrite.withLock { $0 = nil }
             XCTAssertNil(h.model.error, "The actual save must complete, rather than fail the paused fixture")
             XCTAssertEqual(closes, 0, "A completed save must not revive the withdrawn close request")
             XCTAssertNil(h.model.pendingDestination)
@@ -519,7 +521,7 @@ final class SceneEditorTests: XCTestCase {
     }
 
     @MainActor
-    func testNativeFrameContainsTitlebarAndMinimumYieldToSmallVisibleScreen() {
+    func testNativeFrameContainsTitlebarAndMinimumYieldToSmallVisibleScreen() async {
         _ = NSApplication.shared
         let panel = SceneEditorPanel(contentRect: NSRect(x: 0, y: 0, width: 720, height: 520),
             styleMask: SceneEditorPanelController.styleMask, backing: .buffered, defer: true)
@@ -538,7 +540,7 @@ final class SceneEditorTests: XCTestCase {
     }
 
     @MainActor
-    func testNativeHostDoesNotResizeWindowWhenContentChanges() {
+    func testNativeHostDoesNotResizeWindowWhenContentChanges() async {
         _ = NSApplication.shared
         let host = SceneEditorPanelController.makeHost(rootView: Text("正常"))
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 720, height: 520),
@@ -553,7 +555,7 @@ final class SceneEditorTests: XCTestCase {
     }
 
     @MainActor
-    func testNativeCommandSAndEscapeRouteThroughEditorActions() throws {
+    func testNativeCommandSAndEscapeRouteThroughEditorActions() async throws {
         _ = NSApplication.shared
         let panel = SceneEditorPanel(contentRect: NSRect(x: 0, y: 0, width: 720, height: 520),
             styleMask: SceneEditorPanelController.styleMask, backing: .buffered, defer: true)

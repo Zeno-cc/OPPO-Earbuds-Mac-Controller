@@ -21,7 +21,7 @@ struct AudioRouteView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Mac 音频").font(.title2.bold())
+                Text("Mac 音频").font(.system(size: PanelDesignTokens.deviceNameSize, weight: .semibold))
                 Spacer()
                 Toggle("启用音频搭配", isOn: Binding(get: { coordinator.enabled }, set: { enabled in
                     changingEnabled = true
@@ -30,18 +30,19 @@ struct AudioRouteView: View {
                 .toggleStyle(.switch)
                 .disabled(changingEnabled)
             }
-            .padding(20)
-            Divider()
+            .padding(.horizontal, PanelDesignTokens.contentInset)
+            .padding(.vertical, PanelDesignTokens.headerVerticalInset)
+            PanelDivider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("系统默认设备（最近观测）").font(.headline)
+                VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
+                    VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
+                        Text("系统默认设备（最近观测）").font(PanelDesignTokens.sectionTitleFont)
                         current(.input)
                         current(.output)
                     }
-                    Divider()
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("选择搭配").font(.headline)
+                    PanelDivider()
+                    VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
+                        Text("选择搭配").font(PanelDesignTokens.sectionTitleFont)
                         selector(.input)
                         selector(.output)
                         if let uid = coordinator.selectedOutputUID,
@@ -65,26 +66,27 @@ struct AudioRouteView: View {
                         }
                     }
                     if let receipt = coordinator.receipt {
-                        Divider()
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(receipt.restoringRequestID == nil ? "应用结果" : "恢复结果").font(.headline)
+                        PanelDivider()
+                        VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
+                            Text(receipt.restoringRequestID == nil ? "应用结果" : "恢复结果").font(PanelDesignTokens.sectionTitleFont)
                             field(receipt.input)
                             field(receipt.output)
                         }
                     }
-                    Divider()
+                    PanelDivider()
                     Text("部分应用会固定自己的输入设备。应用搭配后，请在目标应用内核对音频设置。这里不改变系统提示音输出，也不停止会议或录音。")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("若结果未确认，请先核对系统音频设置，再决定是否重新应用。")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
+                .padding(.horizontal, PanelDesignTokens.contentInset)
+                .padding(.vertical, PanelDesignTokens.spacing12)
             }
-            Divider()
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 8) {
+            PanelDivider()
+            VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
+                HStack(alignment: .top, spacing: PanelDesignTokens.rowSpacing) {
                     if coordinator.isRunning || changingEnabled { ProgressView().controlSize(.small) }
                     Text(status)
                         .foregroundStyle(coordinator.error == nil ? Color.primary : Color.red)
@@ -93,7 +95,6 @@ struct AudioRouteView: View {
                         .contentTransition(.opacity)
                         .animation(reduceMotion ? nil : MotionTokens.feedback, value: status)
                 }
-                .frame(minHeight: 36, alignment: .top)
                 HStack {
                     Button("关闭", action: close).keyboardShortcut(.cancelAction)
                     Spacer()
@@ -109,7 +110,8 @@ struct AudioRouteView: View {
                                   || coordinator.isRunning || changingEnabled)
                 }
             }
-            .padding(20)
+            .padding(.horizontal, PanelDesignTokens.contentInset)
+            .padding(.vertical, PanelDesignTokens.headerVerticalInset)
         }
         .background {
             if reduceTransparency { Color(nsColor: .windowBackgroundColor) }
@@ -136,7 +138,7 @@ struct AudioRouteView: View {
     private func selector(_ direction: AudioRouteDirection) -> some View {
         let selected = direction == .input ? coordinator.selectedInputUID : coordinator.selectedOutputUID
         let devices = coordinator.snapshot.devices.filter { $0.isAvailable(for: direction) }
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
             Picker("\(direction.title)设备", selection: Binding<String?>(get: {
                 direction == .input ? coordinator.selectedInputUID : coordinator.selectedOutputUID
             }, set: {
@@ -154,11 +156,11 @@ struct AudioRouteView: View {
                 }
             }
             .disabled(!coordinator.enabled || !coordinator.isMonitoring || coordinator.isRunning)
-            if let device = coordinator.snapshot.device(selected) {
-                Text(device.name).font(.caption).foregroundStyle(.secondary)
+            if direction == .input, let device = coordinator.snapshot.device(selected) {
+                Text(device.name).font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             } else if devices.isEmpty, coordinator.enabled {
-                Text("当前没有可用的\(direction.title)设备。").font(.caption).foregroundStyle(.secondary)
+                Text("当前没有可用的\(direction.title)设备。").font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
             }
         }
     }
@@ -173,10 +175,10 @@ struct AudioRouteView: View {
         case .failed: "设置失败"
         case .skipped: "未修改"
         }
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
             Text("\(value.direction.title)：\(detail)")
             if let issue = value.error {
-                Text(issue.message).font(.caption).foregroundStyle(.secondary)
+                Text(issue.message).font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

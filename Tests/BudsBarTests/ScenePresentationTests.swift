@@ -205,7 +205,7 @@ import Testing
         offline.finish(failure: .deviceNotReady)
         for (name, value) in [("normal", normal), ("pending", pending), ("error", error), ("offline", offline)] {
             for scheme in [ColorScheme.light, .dark] {
-                let row = SceneStatusRow(state: value, idleMessage: "", cancel: {}, retry: {})
+                let row = SceneStatusRow(state: value, cancel: {}, retry: {})
                     .frame(width: 328)
                     .background(scheme == .light ? Color.white : Color.black)
                     .environment(\.colorScheme, scheme)

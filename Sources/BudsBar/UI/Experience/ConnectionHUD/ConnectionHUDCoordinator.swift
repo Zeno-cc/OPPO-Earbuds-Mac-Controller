@@ -1,5 +1,6 @@
 import Foundation
 
+@MainActor
 final class ConnectionHUDCoordinator {
     private var experience = ConnectionExperience()
     private let panelController: ConnectionHUDPanelController
@@ -13,12 +14,12 @@ final class ConnectionHUDCoordinator {
     private var latestObservation: ConnectionExperienceObservation?
 
     init(
-        panelController: ConnectionHUDPanelController = ConnectionHUDPanelController(),
+        panelController: ConnectionHUDPanelController? = nil,
         snapshot: @escaping (ConnectionHUDEvent) -> HUDSnapshot,
         isEnabled: @escaping (ConnectionHUDEvent) -> Bool,
         isSlotBusy: @escaping () -> Bool
     ) {
-        self.panelController = panelController
+        self.panelController = panelController ?? ConnectionHUDPanelController()
         self.snapshot = snapshot
         self.isEnabled = isEnabled
         self.isSlotBusy = isSlotBusy
@@ -68,13 +69,13 @@ final class ConnectionHUDCoordinator {
     func yieldSlot() {
         readinessWorkItem?.cancel()
         readinessWorkItem = nil
-        panelController.dismissImmediately()
+        if panelController.visibleEvent != nil { panelController.dismissImmediately() }
     }
 
     /// Called when the shared slot is free again, so a deferred event can land.
     func retryDeferredPresentation() {
         guard let waitingEvent else { return }
-        beginPresentation(waitingEvent)
+        beginPresentation(waitingEvent, retainingScreen: true)
     }
 
     private func handle(_ effect: ConnectionExperienceEffect) {
@@ -84,7 +85,9 @@ final class ConnectionHUDCoordinator {
         case .cancelUnexpectedDisconnect:
             disconnectWorkItem?.cancel()
             disconnectWorkItem = nil
+            if waitingEvent == nil { panelController.surface.unlockScreen() }
         case .scheduleUnexpectedDisconnect(let delay):
+            panelController.surface.lockScreen()
             disconnectWorkItem?.cancel()
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
@@ -96,13 +99,14 @@ final class ConnectionHUDCoordinator {
             disconnectWorkItem = work
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
         case .present(let event):
-            beginPresentation(event)
+            beginPresentation(event, retainingScreen: event == .unexpectedDisconnected)
         }
     }
 
-    private func beginPresentation(_ event: ConnectionHUDEvent) {
-        clearWaitingPresentation()
-        guard isApplicable(event) else { return }
+    private func beginPresentation(_ event: ConnectionHUDEvent, retainingScreen: Bool = false) {
+        clearWaitingPresentation(releaseScreen: !retainingScreen)
+        guard isApplicable(event) else { panelController.surface.unlockScreen(); return }
+        panelController.surface.lockScreen()
         // The quick-action HUD wins the slot; keep the event queued instead of dropping it.
         guard !isSlotBusy() else {
             waitingEvent = event
@@ -125,8 +129,8 @@ final class ConnectionHUDCoordinator {
     }
 
     private func show(_ event: ConnectionHUDEvent, snapshot: HUDSnapshot) {
-        clearWaitingPresentation()
-        guard isApplicable(event) else { return }
+        clearWaitingPresentation(releaseScreen: false)
+        guard isApplicable(event) else { panelController.surface.unlockScreen(); return }
         guard !isSlotBusy() else {
             waitingEvent = event
             return
@@ -144,7 +148,8 @@ final class ConnectionHUDCoordinator {
         }
     }
 
-    private func clearWaitingPresentation() {
+    private func clearWaitingPresentation(releaseScreen: Bool = true) {
+        if releaseScreen { panelController.surface.unlockScreen() }
         readinessWorkItem?.cancel()
         readinessWorkItem = nil
         waitingEvent = nil

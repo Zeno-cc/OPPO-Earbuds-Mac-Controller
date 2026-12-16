@@ -368,26 +368,26 @@ struct SceneEditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 0) {
-                sidebar.frame(width: 188)
+                sidebar.frame(width: 188).background(.regularMaterial)
                 Divider()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: PanelDesignTokens.spacing16) {
+                    VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
                         if model.draft != nil { form.disabled(model.localBusy) }
                         else {
                             ContentUnavailableView("创建你的场景", systemImage: "slider.horizontal.3",
                                 description: Text("从空白或模板开始；模板不会自动应用到耳机。"))
                         }
                     }
-                    .padding(PanelDesignTokens.spacing20)
+                    .padding(PanelDesignTokens.contentInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
+            PanelDivider()
             footer
         }
-        .background(.regularMaterial)
+        .background(Color(nsColor: .windowBackgroundColor))
         .task { await model.load() }
         .onExitCommand { model.escape() }
         .onChange(of: coordinator.status) { previous, current in
@@ -406,9 +406,9 @@ struct SceneEditorView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing12) {
+        VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
             HStack {
-                Text("场景").font(.headline)
+                Text("场景").font(PanelDesignTokens.sectionTitleFont)
                 Spacer()
                 Menu {
                     Button("空白场景") { model.request(.new(nil)) }
@@ -421,7 +421,7 @@ struct SceneEditorView: View {
                 .disabled(model.localBusy || model.readOnlyReason != nil)
             }
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
+                LazyVStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
                     ForEach(model.scenes) { scene in
                         VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
                             Button {
@@ -453,8 +453,9 @@ struct SceneEditorView: View {
                             .buttonStyle(.borderless)
                             .disabled(model.localBusy || model.readOnlyReason != nil)
                         }
-                        .padding(PanelDesignTokens.spacing8)
-                        .background(model.draft?.id == scene.id ? Color.accentColor.opacity(0.12) : .clear,
+                        .padding(.horizontal, PanelDesignTokens.spacing8)
+                        .padding(.vertical, PanelDesignTokens.rowSpacing)
+                        .background(model.draft?.id == scene.id ? Color.accentColor.opacity(PanelDesignTokens.selectedFillOpacity) : .clear,
                                     in: RoundedRectangle(cornerRadius: PanelDesignTokens.controlRadius))
                     }
                 }
@@ -466,7 +467,9 @@ struct SceneEditorView: View {
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing16) {
+        VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
+            Text(model.baseline == nil ? "新建场景" : "编辑场景")
+                .font(PanelDesignTokens.sectionTitleFont)
             if !model.connected || !buds.supportsCustomEqualizer {
                 Label("离线管理可用；应用场景请先连接 Air5 Pro。", systemImage: "externaldrive.badge.wifi")
                     .foregroundStyle(.secondary)
@@ -480,6 +483,7 @@ struct SceneEditorView: View {
                     Label(iconTitle($0), systemImage: $0).tag($0)
                 }
             }
+            PanelDivider()
             Picker("降噪", selection: Binding(
                 get: { SceneEditorNoiseChoice(target: model.draft?.noise ?? .keep) },
                 set: { model.draft?.noise = $0.target })) {
@@ -492,7 +496,9 @@ struct SceneEditorView: View {
                 ForEach(SceneEditorGameChoice.allCases) { Text($0.title).tag($0) }
             }
             if let draft = model.draft {
-                Text(ScenePresentation.summary(draft)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(ScenePresentation.summary(draft))
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("复制为新场景") { model.request(.copy(draft.id)) }.disabled(model.baseline == nil)
                     Button("删除场景", role: .destructive) { model.request(.delete(draft.id)) }.disabled(model.baseline == nil)
@@ -568,7 +574,7 @@ struct SceneEditorView: View {
 
     @ViewBuilder private var runDetails: some View {
         if let state = coordinator.status {
-            Divider()
+            PanelDivider()
             // The editor owns its source-filtered announcement above. Embedding
             // an announcing SceneStatusRow would narrate this same change twice.
             HStack(spacing: PanelDesignTokens.spacing8) {
@@ -623,12 +629,14 @@ struct SceneEditorView: View {
                     Button("保存到 Mac") { Task { await model.save() } }
                         .keyboardShortcut("s", modifiers: .command).disabled(!model.canSave)
                     Button("保存并应用") { Task { await model.save(apply: true) } }
+                        .buttonStyle(.borderedProminent)
                         .disabled(!model.canApply || !buds.supportsCustomEqualizer)
                 }
             }
         }
-        .font(.callout)
-        .padding(PanelDesignTokens.spacing12)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.horizontal, PanelDesignTokens.contentInset)
+        .padding(.vertical, PanelDesignTokens.spacing8)
     }
 
     private func field<Value>(_ path: WritableKeyPath<SceneDefinition, Value>, fallback: Value) -> Binding<Value> {

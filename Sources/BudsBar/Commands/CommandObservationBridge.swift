@@ -8,10 +8,11 @@ final class CommandObservationBridge {
     private var session: EarbudsSession?
     private var token: UUID?
 
-    func attach(to session: EarbudsSession, receive: @escaping @MainActor (SessionObservation) -> Void) {
+    func attach(to session: EarbudsSession,
+                receive: @escaping @MainActor @Sendable (SessionObservation) -> Void) {
         detach()
         self.session = session
-        token = session.subscribe { snapshot in
+        token = session.subscribe { @Sendable snapshot in
             if Thread.isMainThread {
                 MainActor.assumeIsolated { receive(snapshot) }
             } else {
@@ -26,7 +27,7 @@ final class CommandObservationBridge {
         session = nil
     }
 
-    deinit {
-        if let token { session?.unsubscribe(token) }
+    isolated deinit {
+        detach()
     }
 }

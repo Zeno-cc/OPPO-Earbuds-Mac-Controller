@@ -1,7 +1,7 @@
 import Foundation
 import BudsCore
 
-enum BudsCommand: Equatable {
+enum BudsCommand: Equatable, Sendable {
     case noise(NoiseMode, rememberedLevel: ANCLevel? = nil)
     case ancLevel(ANCLevel)
     case equalizer(EQPreset)
@@ -31,12 +31,12 @@ enum BudsCommand: Equatable {
     }
 }
 
-enum CommandStage: Equatable { case accepted, queued, sent, terminal }
-enum CommandResult: Equatable {
+enum CommandStage: Equatable, Sendable { case accepted, queued, sent, terminal }
+enum CommandResult: Equatable, Sendable {
     case confirmed, alreadySatisfied, busy, unsupported, disconnected, unconfirmed, cancelled, failed
 }
 
-enum CommandErrorCode: String {
+enum CommandErrorCode: String, Sendable {
     case deviceNotReady = "DEVICE_NOT_READY"
     case userDisconnected = "USER_DISCONNECTED"
     case busy = "BUSY"
@@ -65,7 +65,7 @@ enum CommandErrorCode: String {
 }
 
 /// No device address, wire bytes, or transport error escapes in a receipt.
-struct CommandReceipt: Equatable {
+struct CommandReceipt: Equatable, Sendable {
     let requestID: UUID
     let sessionID: UUID?
     let generation: UInt64?

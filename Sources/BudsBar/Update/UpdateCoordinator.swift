@@ -5,7 +5,7 @@ import Sparkle
 
 /// Owns product integration only. Sparkle owns scheduling, trust, download and replacement.
 @MainActor @Observable
-final class UpdateCoordinator: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
+final class UpdateCoordinator: NSObject, SPUUpdaterDelegate, @MainActor SPUStandardUserDriverDelegate {
     private(set) var presentation = UpdatePresentation()
     private(set) var canCheckForUpdates = false
     private(set) var automaticallyChecks = false

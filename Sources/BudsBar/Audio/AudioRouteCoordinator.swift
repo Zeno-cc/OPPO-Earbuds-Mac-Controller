@@ -95,7 +95,7 @@ final class AudioRouteCoordinator {
         confirmedOutputUID = preferences.confirmedOutputUID
     }
 
-    deinit {
+    isolated deinit {
         deadlineWork?.cancel()
         monitoringTask?.cancel()
         ioTask?.cancel()

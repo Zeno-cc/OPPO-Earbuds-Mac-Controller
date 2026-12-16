@@ -310,7 +310,7 @@ final class EQDraftCoordinatorTests: XCTestCase {
     }
 
     @MainActor
-    func testNativeWindowCloseRoutesRequestWithoutClosingOrCancellingDeviceRequest() throws {
+    func testNativeWindowCloseRoutesRequestWithoutClosingOrCancellingDeviceRequest() async throws {
         let fixture = try LibraryTestFixture()
         let h = Harness()
         let settings = AppSettings(defaults: fixture.defaults)

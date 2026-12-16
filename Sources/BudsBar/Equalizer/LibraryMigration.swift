@@ -62,14 +62,21 @@ enum LibraryMigration {
 actor LibraryWriter {
     private let defaults: UserDefaults
     private let directory: URL
-    private let fault: ((LibraryWriteStage) throws -> Void)?
+    private let fault: (@Sendable (LibraryWriteStage) throws -> Void)?
     private let files = FileManager.default
     private var current: LibrarySnapshot?
     private var libraryURL: URL { directory.appendingPathComponent("library.json") }
     private var backupURL: URL { directory.appendingPathComponent("library.backup.json") }
 
-    init(defaults: UserDefaults, directory: URL, fault: ((LibraryWriteStage) throws -> Void)? = nil) {
-        self.defaults = defaults
+    init(suiteName: String? = nil, directory: URL, fault: (@Sendable (LibraryWriteStage) throws -> Void)? = nil) {
+        if let suiteName {
+            guard let suite = UserDefaults(suiteName: suiteName) else {
+                preconditionFailure("Cannot open isolated library defaults suite")
+            }
+            self.defaults = suite
+        } else {
+            self.defaults = .standard
+        }
         self.directory = directory
         self.fault = fault
     }
@@ -248,9 +255,17 @@ actor LibraryWriter {
     }
 
     func deleteScheme(id: UUID) throws {
+        try deleteSchemes(ids: [id], expected: nil)
+    }
+
+    func deleteSchemes(ids: Set<UUID>, expected: EqualizerLibrary?) throws {
+        if expected != nil { _ = try reload() }
         var library = try writable()
-        guard library.schemes.contains(where: { $0.id == id }) else { throw LocalEqualizerStore.StoreError.notFound }
-        library.schemes.removeAll { $0.id == id }
+        if let expected, expected != library { throw LocalEqualizerStore.StoreError.staleRevision }
+        guard !ids.isEmpty, ids.isSubset(of: Set(library.schemes.map(\.id))) else {
+            throw LocalEqualizerStore.StoreError.notFound
+        }
+        library.schemes.removeAll { ids.contains($0.id) }
         library.revision += 1
         try persist(library)
     }

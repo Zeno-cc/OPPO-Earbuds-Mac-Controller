@@ -29,17 +29,23 @@ final class ReducedMotionTests: XCTestCase {
     }
 
     @MainActor
-    func testReducedHUDViewRetainsActualGeometryAndContentWhileFading() {
+    func testReducedHUDViewRetainsActualGeometryAndContentWhileFading() async {
         let model = ConnectionHUDViewModel()
         model.reduceMotion = true
         model.snapshot = HUDSnapshot(deviceName: "OPPO Enco Air5 Pro", isConnected: true,
             battery: BatteryPresentation(vendor: BatteryState(), system: BatteryState(),
                                          placement: EarbudsPlacementState()),
             noiseControlText: "降噪 · 深度")
-        let host = NSHostingView(rootView: ConnectionHUDView(model: model))
+        let surface = HUDRenderState()
+        surface.contentSize = HUDPanelLayout.expandedSize(event: .connected, hasBattery: false, hasMode: true)
+        surface.layout = HUDLayout(frame: CGRect(origin: .zero, size: surface.contentSize),
+                                   clearance: 0, shoulder: 0, seedWidth: 160, classic: false)
+        surface.pose = HUDPose(size: surface.contentSize, alpha: 1, reveal: 1)
+        let host = NSHostingView(rootView: ConnectionHUDView(model: model, surface: surface))
         model.presentationState = .expanded
         let expanded = host.fittingSize
         model.presentationState = .fadingExpanded
+        surface.pose.alpha = 0.5
         let fading = host.fittingSize
         XCTAssertEqual(expanded, fading)
         XCTAssertGreaterThan(expanded.width, HUDPanelLayout.compactSize.width)

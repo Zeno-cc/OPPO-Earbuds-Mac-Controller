@@ -68,6 +68,7 @@ final class CustomEqualizerPanelController: NSObject, NSWindowDelegate {
 struct CustomEqualizerView: View {
     @Bindable var buds: Buds
     @Bindable var closeRequest: EQEditorCloseRequest
+    var localStore = LocalEqualizerStore()
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var coordinator = EQDraftCoordinator()
@@ -75,22 +76,22 @@ struct CustomEqualizerView: View {
     @State private var confirmDelete = false
     @State private var creatingAndActivating = false
     @State private var rejection: String?
-    @State private var localSchemes: [LocalEqualizerScheme] = []
+    @State private var localLibrary = EqualizerLibrary()
+    private var localSchemes: [LocalEqualizerScheme] { localLibrary.schemes }
     @State private var savedScheme: LocalEqualizerScheme?
     @State private var localError: String?
     @State private var localBusy = false
     @State private var localReadOnly = false
-    @State private var localScenes: [SceneDefinition] = []
     @State private var renameScheme: LocalEqualizerScheme?
     @State private var renameText = ""
-    @State private var deleteScheme: LocalEqualizerScheme?
+    @State private var deletion: LocalEQDeletion?
+    @State private var selection: Set<UUID>?
     @State private var importPreview: EQExchangeCodec.Preview?
     @State private var exportIDs: Set<UUID> = []
     @State private var confirmLoadRemote = false
     @State private var confirmOverwrite = false
     @State private var departure: Departure?
     @State private var departurePrompt = false
-    private let localStore = LocalEqualizerStore()
 
     private enum Departure {
         case remote(CustomEqualizer), local(LocalEqualizerScheme), new, close
@@ -150,7 +151,7 @@ struct CustomEqualizerView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Divider()
+                PanelDivider()
                 footer
             }
             .background(EQEditorDesign.surface)
@@ -184,12 +185,12 @@ struct CustomEqualizerView: View {
             Button("保存") { if let scheme = renameScheme { renameLocal(scheme, to: renameText) } }
             Button("取消", role: .cancel) { renameScheme = nil }
         } message: { Text("只修改 Mac 本地方案；场景保留原快照并显示可更新。") }
-        .alert("删除本地方案？", isPresented: Binding(
-            get: { deleteScheme != nil }, set: { if !$0 { deleteScheme = nil } })) {
-            Button("删除", role: .destructive) { if let scheme = deleteScheme { deleteLocal(scheme) } }
-            Button("取消", role: .cancel) { deleteScheme = nil }
-        } message: {
-            Text(deleteScheme.map { referenceMessage(for: $0) } ?? "仅删除 Mac 本地方案。")
+        .alert("删除 \(deletion?.ids.count ?? 0) 个 Mac 本地方案？", isPresented: Binding(
+            get: { deletion != nil }, set: { if !$0 { deletion = nil } }), presenting: deletion) { plan in
+            Button("删除", role: .destructive) { deleteLocal(plan) }
+            Button("取消", role: .cancel) {}
+        } message: { plan in
+            Text(plan.message)
         }
         .onChange(of: buds.customEqualizerFeature, initial: true) { _, state in
             // A create readback is only the first stage of the service request.
@@ -205,11 +206,8 @@ struct CustomEqualizerView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("自定义曲线").font(.headline)
-                Text("保存在耳机中").font(.caption).foregroundStyle(.secondary)
-            }
+        VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
+            Text("耳机曲线").font(PanelDesignTokens.sectionTitleFont)
             HStack {
                 Button("导入", systemImage: "square.and.arrow.down", action: openImport)
                     .disabled(localBusy || localReadOnly)
@@ -227,25 +225,27 @@ struct CustomEqualizerView: View {
                 .accessibilityLabel("选择并导出本地方案")
             }
             ScrollView {
-                VStack(spacing: 6) {
+                VStack(spacing: PanelDesignTokens.rowSpacing) {
                     ForEach(curves, id: \.id) { curve in
                         Button { requestDeparture(.remote(curve)) } label: {
-                            HStack(spacing: 8) {
+                            HStack(spacing: PanelDesignTokens.spacing8) {
                                 Image(systemName: "waveform.path")
                                     .foregroundStyle(curve.id == baseline?.id ? Color.accentColor : .secondary)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(curve.name).lineLimit(1).truncationMode(.middle)
-                                        .font(.system(size: 13, weight: .medium))
+                                        .font(PanelDesignTokens.bodyFont.weight(.medium))
                                         .contentTransition(.opacity)
                                         .animation(feedbackAnimation, value: curve.name)
                                     if curve.isSelected {
                                         Label("使用中", systemImage: "checkmark.circle.fill")
-                                            .font(.caption2).foregroundStyle(.secondary)
+                                            .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
                                     }
                                 }
                                 Spacer(minLength: 0)
                             }
-                            .padding(10).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                            .padding(.horizontal, PanelDesignTokens.spacing8)
+                            .padding(.vertical, PanelDesignTokens.rowSpacing)
+                            .frame(maxWidth: .infinity, minHeight: PanelDesignTokens.primaryControlHeight, alignment: .leading)
                             .background(curve.id == baseline?.id ? EQEditorDesign.selection : Color.clear,
                                         in: RoundedRectangle(cornerRadius: PanelDesignTokens.controlRadius))
                             .contentShape(Rectangle())
@@ -259,42 +259,44 @@ struct CustomEqualizerView: View {
                         Label("新曲线 · 草稿", systemImage: "plus.circle")
                             .font(.subheadline).foregroundStyle(Color.accentColor)
                             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(EQEditorDesign.selection, in: RoundedRectangle(cornerRadius: 9))
+                            .background(EQEditorDesign.selection, in: RoundedRectangle(cornerRadius: PanelDesignTokens.controlRadius))
                     }
-                    Divider().padding(.vertical, 6)
-                    Text("Mac 本地方案").font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("回退到 v1.6 前，请先导出 EQ 备份。旧版只读取保留的旧方案，不读取新场景；新旧方案不会双向同步。")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    ForEach(localSchemes) { scheme in
-                        HStack(spacing: 4) {
-                            Button { requestDeparture(.local(scheme)) } label: {
-                                Label(scheme.name, systemImage: "internaldrive")
-                                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    PanelDivider()
+                    LocalEQSelection(schemes: localSchemes, selection: $selection, delete: requestDeleteLocal)
+                        .disabled(localBusy || localReadOnly || busy || confirmDelete)
+                    if selection == nil {
+                        Text("回退到 v1.6 前，请先导出 EQ 备份。旧版只读取保留的旧方案，不读取新场景；新旧方案不会双向同步。")
+                            .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ForEach(localSchemes) { scheme in
+                            HStack(spacing: 4) {
+                                Button { requestDeparture(.local(scheme)) } label: {
+                                    Label(scheme.name, systemImage: "internaldrive")
+                                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .disabled(busy || localBusy || confirmDelete)
+                                .help("\(scheme.name)：载入为草稿，不会写入耳机")
+                                Menu {
+                                    Button("另存副本") { duplicateLocal(scheme) }
+                                        .disabled(localReadOnly)
+                                    Button("重命名") { renameText = scheme.name; renameScheme = scheme }
+                                        .disabled(localReadOnly)
+                                    Button("删除", role: .destructive) { requestDeleteLocal([scheme.id]) }
+                                        .disabled(localReadOnly)
+                                    Button("导出…") { export([scheme]) }
+                                } label: {
+                                    Image(systemName: "ellipsis")
+                                }
+                                .menuStyle(.borderlessButton).fixedSize()
+                                .disabled(busy || localBusy || confirmDelete)
+                                .accessibilityLabel("管理本地方案：\(scheme.name)")
+                                .help(referenceMessage(for: scheme))
                             }
-                            .disabled(busy || localBusy || confirmDelete)
-                            .help("\(scheme.name)：载入为草稿，不会写入耳机")
-                            Menu {
-                                Button("另存副本") { duplicateLocal(scheme) }
-                                    .disabled(localReadOnly)
-                                Button("重命名") { renameText = scheme.name; renameScheme = scheme }
-                                    .disabled(localReadOnly)
-                                Button("删除", role: .destructive) { requestDeleteLocal(scheme) }
-                                    .disabled(localReadOnly)
-                                Button("导出…") { export([scheme]) }
-                            } label: {
-                                Image(systemName: "ellipsis")
-                            }
-                            .menuStyle(.borderlessButton).fixedSize()
-                            .disabled(busy || localBusy || confirmDelete)
-                            .accessibilityLabel("管理本地方案：\(scheme.name)")
-                            .help(referenceMessage(for: scheme))
+                            .buttonStyle(.borderless).padding(.vertical, 5)
                         }
-                        .buttonStyle(.borderless).padding(.vertical, 5)
                     }
                     if let localError {
-                        Text(localError).font(.caption).foregroundStyle(.red)
+                        Text(localError).font(PanelDesignTokens.captionFont).foregroundStyle(.red)
                         Button("重读本地方案", action: reloadLocalSchemes)
                             .disabled(localBusy)
                     }
@@ -309,29 +311,29 @@ struct CustomEqualizerView: View {
             }
             if dirty {
                 Text("切换或关闭前可保存、放弃或继续编辑；本地保存不会应用到耳机。")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
             }
             Button { requestDeparture(.new) } label: {
                 Label("新增曲线", systemImage: "plus").frame(maxWidth: .infinity)
             }
-            .controlSize(.large).disabled(busy || localBusy || confirmDelete)
+            .controlSize(.regular).disabled(busy || localBusy || confirmDelete)
             Button { buds.refreshCustomEqualizer() } label: {
                 Label("重新读取", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
             }
             .disabled(busy || !buds.isControlChannelOpen || buds.customEqualizerFeature == .loading)
         }
-        .padding(16).frame(width: 184)
+        .padding(PanelDesignTokens.spacing12).frame(width: 188)
         .background(.regularMaterial)
     }
 
     private var editor: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
             HStack(alignment: .bottom, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("曲线名称").font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
+                    Text("曲线名称").font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
                     TextField("例如：日常听歌", text: Binding(get: { name }, set: { name = $0 }))
-                        .font(.system(size: 20, weight: .semibold))
-                        .textFieldStyle(.plain).disabled(busy || localBusy || confirmDelete)
+                        .font(PanelDesignTokens.sectionTitleFont)
+                        .textFieldStyle(.roundedBorder).disabled(busy || localBusy || confirmDelete)
                         .accessibilityLabel("曲线名称")
                 }
                 Spacer(minLength: 0)
@@ -350,12 +352,12 @@ struct CustomEqualizerView: View {
                             .transition(.opacity.animation(feedbackAnimation))
                     }
                 }
-                .font(.caption).foregroundStyle(.secondary).fixedSize()
+                .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary).fixedSize()
             }
-            Divider()
+            PanelDivider()
             HStack {
-                Text("十段均衡器").font(.headline)
-                Text("±6 dB · 每步 1 dB").font(.caption).foregroundStyle(.secondary)
+                Text("十段均衡器").font(PanelDesignTokens.sectionTitleFont)
+                Text("±6 dB · 每步 1 dB").font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
                 Spacer()
                 Button("全部归零") { draft = Array(repeating: 0, count: 10) }
                     .disabled(busy || localBusy || confirmDelete || draft.allSatisfy { $0 == 0 })
@@ -372,10 +374,10 @@ struct CustomEqualizerView: View {
                     Spacer()
                     Text("−6")
                 }
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
                 .frame(width: 24, height: 180)
                 ForEach(CustomEqualizer.bandFrequencies.indices, id: \.self) { index in
-                    VStack(spacing: 8) {
+                    VStack(spacing: PanelDesignTokens.spacing8) {
                         Button { draft[index] = 0 } label: {
                             Text(EQEditorDesign.gainLabel(draft[index]))
                                 .font(.system(size: 14, weight: .semibold, design: .monospaced))
@@ -397,20 +399,20 @@ struct CustomEqualizerView: View {
             HStack {
                 Text("低频"); Spacer(); Text("中频"); Spacer(); Text("高频 · Hz")
             }
-            .font(.caption).foregroundStyle(.secondary).padding(.leading, 24)
+            .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary).padding(.leading, 24)
         }
-        .padding(20)
+        .padding(PanelDesignTokens.contentInset)
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: PanelDesignTokens.sectionSpacing) {
             Image(systemName: "slider.vertical.3").font(.system(size: 32)).foregroundStyle(.secondary)
             Text("从一条平直曲线开始").font(.title3.weight(.semibold))
             Text("十个频段，按你的听感调整。")
                 .font(.subheadline).foregroundStyle(.secondary)
-            Button("新增本地草稿") { requestDeparture(.new) }.controlSize(.large).disabled(busy || localBusy)
+            Button("新增本地草稿") { requestDeparture(.new) }.controlSize(.regular).disabled(busy || localBusy)
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 100)
+        .frame(maxWidth: .infinity).padding(.vertical, PanelDesignTokens.spacing24)
     }
 
     private var statusText: String {
@@ -429,18 +431,18 @@ struct CustomEqualizerView: View {
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
+            HStack(spacing: PanelDesignTokens.spacing8) {
                 if busy || localBusy || buds.customEqualizerFeature == .loading { ProgressView().controlSize(.small) }
                 Text(footerStatusText)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary).lineLimit(2)
                     .contentTransition(.opacity)
                     .animation(feedbackAnimation, value: footerStatusText)
             }
-            .frame(height: 30, alignment: .leading)
+            .frame(minHeight: PanelDesignTokens.secondaryControlHeight, alignment: .leading)
             // Action branches switch immediately: fading an outgoing destructive
             // button would retain its hit area and accessibility during removal.
-            HStack(spacing: 12) {
+            HStack(spacing: PanelDesignTokens.sectionSpacing) {
                 Button("关闭") { requestDeparture(.close) }
                     .keyboardShortcut(.cancelAction)
                 if confirmDelete, let baseline {
@@ -451,7 +453,7 @@ struct CustomEqualizerView: View {
                     if baseline != nil && !creating {
                         Button(role: .destructive) { confirmDelete = true } label: {
                             Label("删除", systemImage: "trash")
-                        }.disabled(!ready || dirty || stale)
+                        }.disabled(!ready || dirty || stale || selection != nil || localBusy)
                     }
                     Spacer()
                     if dirty || stale {
@@ -478,9 +480,10 @@ struct CustomEqualizerView: View {
                     }
                 }
             }
-            .controlSize(.large)
+            .controlSize(.regular)
         }
-        .padding(.horizontal, 24).padding(.vertical, 16)
+        .padding(.horizontal, PanelDesignTokens.contentInset)
+        .padding(.vertical, PanelDesignTokens.spacing8)
     }
 
     private func newCurve() {
@@ -570,8 +573,8 @@ struct CustomEqualizerView: View {
     }
 
     private func acceptLocalSnapshot(_ snapshot: LibrarySnapshot) {
-        localSchemes = snapshot.library.schemes
-        localScenes = snapshot.library.scenes
+        if snapshot.isReadOnly || snapshot.library != localLibrary { selection = nil }
+        localLibrary = snapshot.library
         localReadOnly = snapshot.isReadOnly
         localError = snapshot.readOnlyReason
     }
@@ -606,29 +609,42 @@ struct CustomEqualizerView: View {
         savedScheme = scheme
     }
 
-    private func deleteLocal(_ scheme: LocalEqualizerScheme) {
-        guard !localBusy, !localReadOnly else { return }
+    private func requestDeleteLocal(_ ids: Set<UUID>) {
+        guard !localBusy, !localReadOnly, !busy, !confirmDelete, !ids.isEmpty else { return }
+        let expected = localLibrary
         localBusy = true
-        deleteScheme = nil
         Task { @MainActor in
             defer { localBusy = false }
             do {
-                try await localStore.delete(id: scheme.id)
-                if savedScheme?.id == scheme.id { savedScheme = nil; coordinator.forgetLocalSave() }
-                acceptLocalSnapshot(try await localStore.snapshot())
-                rejection = "已删除本地方案；场景快照和当前草稿已保留。"
+                let snapshot = try await localStore.reload()
+                acceptLocalSnapshot(snapshot)
+                guard !snapshot.isReadOnly else { return }
+                guard snapshot.library == expected else {
+                    localError = "本地库已变化，请重新选择。"
+                    return
+                }
+                deletion = LocalEQDeletion(ids: ids, library: expected)
             } catch { await localFailure(error) }
         }
     }
 
-    private func requestDeleteLocal(_ scheme: LocalEqualizerScheme) {
-        guard !localBusy, !localReadOnly else { return }
+    private func deleteLocal(_ plan: LocalEQDeletion) {
+        guard !localBusy, !localReadOnly, !busy, !confirmDelete else { return }
         localBusy = true
         Task { @MainActor in
             defer { localBusy = false }
             do {
+                try await localStore.delete(plan)
+                if let savedScheme, plan.ids.contains(savedScheme.id) {
+                    self.savedScheme = nil
+                    coordinator.forgetLocalSave()
+                }
+                exportIDs.subtract(plan.ids)
                 acceptLocalSnapshot(try await localStore.snapshot())
-                if !localReadOnly { deleteScheme = scheme }
+                rejection = "已删除 \(plan.ids.count) 个本地方案，场景快照和当前草稿已保留。"
+            } catch LocalEqualizerStore.StoreError.staleRevision {
+                await localFailure(LocalEqualizerStore.StoreError.staleRevision)
+                localError = "本地库已变化，未删除。请重新选择。"
             } catch { await localFailure(error) }
         }
     }
@@ -671,7 +687,7 @@ struct CustomEqualizerView: View {
     }
 
     private func referenceMessage(for scheme: LocalEqualizerScheme) -> String {
-        let references = localScenes.filter {
+        let references = localLibrary.scenes.filter {
             if case .customSnapshot(let snapshot) = $0.eq { return snapshot.sourceSchemeID == scheme.id }
             return false
         }
@@ -711,11 +727,11 @@ struct CustomEqualizerView: View {
     }
 
     private var conflictView: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
             Label(coordinator.remote == nil ? "耳机曲线已删除，草稿已保留" : "耳机中的曲线已变化，草稿已保留",
                   systemImage: "exclamationmark.triangle")
-                .font(.headline)
-            Text(remoteReviewText).font(.caption).foregroundStyle(.secondary)
+                .font(PanelDesignTokens.sectionTitleFont)
+            Text(remoteReviewText).font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
             HStack {
                 Button("载入耳机版本") { confirmLoadRemote = true }
                     .disabled(coordinator.remote == nil)
@@ -724,34 +740,34 @@ struct CustomEqualizerView: View {
                 Button("核对后按最新版本覆盖") { confirmOverwrite = true }
                     .disabled(coordinator.remote == nil)
             }
-        }.padding(20).disabled(busy || localBusy)
+        }.padding(PanelDesignTokens.contentInset).disabled(busy || localBusy)
     }
 
     private func importPreviewView(_ preview: EQExchangeCodec.Preview) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("导入预览").font(.headline)
+        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
+            Text("导入预览").font(PanelDesignTokens.sectionTitleFont)
             Text("新增 \(preview.additions.count) · 重复 \(preview.duplicateCount) · 无效 \(preview.invalidCount)")
             if !preview.reassignedIDs.isEmpty {
                 Text("\(preview.reassignedIDs.count) 条 UUID 已存在但内容不同；将按下列新 UUID 新建，不覆盖原方案。")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
             }
             ForEach(preview.additions) { scheme in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(scheme.name)
-                    Text(scheme.id.uuidString).font(.caption2).foregroundStyle(.secondary)
+                    Text(scheme.id.uuidString).font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
                 }
             }
             ForEach(preview.document.invalid, id: \.self) { message in
-                Text(message).font(.caption).foregroundStyle(.red)
+                Text(message).font(PanelDesignTokens.captionFont).foregroundStyle(.red)
             }
             Text(preview.invalidCount == 0 ? "确认后只保存到 Mac，尚未应用到耳机。" : "任一条无效，整批均不写入；请修正文件后重试。")
-                .font(.caption)
+                .font(PanelDesignTokens.captionFont)
             HStack {
                 Button("确认导入", action: confirmImport)
                     .disabled(!preview.canImport || localBusy || localReadOnly)
                 Button("取消预览") { importPreview = nil }.disabled(localBusy)
             }
-        }.padding(20)
+        }.padding(PanelDesignTokens.contentInset)
     }
 
     private func openImport() {
@@ -895,7 +911,7 @@ struct EQBandSlider: NSViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(value: $value) }
-    final class Coordinator: NSObject {
+    @MainActor final class Coordinator: NSObject {
         var value: Binding<Int8>
         init(value: Binding<Int8>) { self.value = value }
         @objc func changed(_ sender: NSSlider) {
@@ -926,5 +942,58 @@ private struct EQCurvePreview: View {
         }
         .padding(.leading, 42).padding(.trailing, 18)
         .allowsHitTesting(false)
+    }
+}
+
+private struct LocalEQSelection: View {
+    let schemes: [LocalEqualizerScheme]
+    @Binding var selection: Set<UUID>?
+    let delete: (Set<UUID>) -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text("Mac 本地方案").foregroundStyle(.secondary)
+                Spacer()
+                Button(selection == nil ? "选择" : "取消") {
+                    selection = selection == nil ? [] : nil
+                }.disabled(schemes.isEmpty)
+            }
+            if let selected = selection {
+                let all = selected.count == schemes.count
+                HStack {
+                    Button(all ? "取消全选" : "全选") {
+                        selection = all ? [] : Set(schemes.map(\.id))
+                    }
+                    Spacer()
+                    Button("删除 (\(selected.count))", role: .destructive) { delete(selected) }
+                        .disabled(selected.isEmpty)
+                }
+                ForEach(schemes) { scheme in
+                    Toggle(isOn: Binding(
+                        get: { selection?.contains(scheme.id) == true },
+                        set: { checked in
+                            if checked { selection?.insert(scheme.id) }
+                            else { selection?.remove(scheme.id) }
+                        })) {
+                        Text(scheme.deletionLabel(in: schemes)).lineLimit(1).truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .toggleStyle(.checkbox).help(scheme.name)
+                }
+            }
+        }
+        .controlSize(.small).font(PanelDesignTokens.captionFont)
+    }
+}
+
+private struct LocalEQSelectionPreview: PreviewProvider {
+    static var previews: some View {
+        let schemes = ["通勤", "夜间低音", "人声增强与长名称截断预览"].map {
+            LocalEqualizerScheme(name: $0, gainsDb: Array(repeating: 0, count: 10))
+        }
+        LocalEQSelection(schemes: schemes, selection: .constant([schemes[0].id, schemes[2].id]),
+                         delete: { _ in })
+            .padding(12).frame(width: 188)
     }
 }

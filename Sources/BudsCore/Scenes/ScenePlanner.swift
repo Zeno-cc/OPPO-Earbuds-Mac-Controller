@@ -26,7 +26,7 @@ public struct RemoteEQBinding: Equatable {
     }
 }
 
-public enum SceneAction: Equatable {
+public enum SceneAction: Equatable, Sendable {
     case equalizer(EQPreset)
     case customEqualizer(CustomEqualizer)
     case noise(NoiseMode)

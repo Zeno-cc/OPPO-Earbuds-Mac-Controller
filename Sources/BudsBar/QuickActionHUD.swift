@@ -25,13 +25,12 @@ enum QuickActionFeedback: Equatable {
     var holdDuration: TimeInterval? {
         switch self {
         case .waitingForMode, .submitted, .scenePending: return nil
-        case .confirmed, .sceneCompleted: return 1.6
-        case .failed, .sceneFailed: return 2.6
+        case .confirmed, .sceneCompleted, .failed, .sceneFailed: return HUDMotionTokens.expandedHold
         }
     }
 }
 
-private final class QuickActionHUDModel: ObservableObject {
+final class QuickActionHUDModel: ObservableObject {
     @Published var feedback: QuickActionFeedback = .submitted
 }
 
@@ -50,95 +49,155 @@ enum QuickActionFeedbackStyle {
 /// Deliberately separate from `ConnectionHUDCoordinator`: a quick action must never touch the
 /// connection state machine, it only borrows the same screen slot so the two never occupy it
 /// at once. `AppDelegate` wires that arbitration.
+@MainActor
 final class QuickActionHUDController {
 
     /// Fires when the HUD takes or releases the shared HUD slot.
     var onVisibilityChange: ((Bool) -> Void)?
 
-    private static let size = NSSize(width: 268, height: 52)
-
-    private let panel: NSPanel
+    let surface = HUDSurface()
     private let model = QuickActionHUDModel()
     private let schedule: (TimeInterval, DispatchWorkItem) -> Void
     private var hideWorkItem: DispatchWorkItem?
+    private var generation = 0
+    private var hovering = false
+    private var dismissing = false
+    private var intentRequest: UUID?
+    private var accessibilityObserver: NSObjectProtocol?
+    private var removeObservation: (() -> Void)?
     private(set) var isShowing = false
-    private var presentationVisibleFrame: NSRect?
     var visibleFeedback: QuickActionFeedback? { isShowing ? model.feedback : nil }
-    /// Guards the fade-out completion, so a feedback that arrives mid-fade is not
-    /// immediately ordered out by the previous animation.
-    private var presentationGeneration = 0
 
-    init(schedule: @escaping (TimeInterval, DispatchWorkItem) -> Void = {
-        DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1)
-    }) {
+    @MainActor convenience init() {
+        self.init(schedule: { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) })
+        // AppDelegate creates this HUD after configuring its shared intent executor.
+        do {
+            let service = try EarbudsIntentRuntime.shared.requireExecutor().service
+            let token = service.observeRequests { [weak self] source, _, receipt in
+                if source == "intent" { self?.receiveIntent(receipt) }
+            }
+            removeObservation = { [weak service] in
+                Task { @MainActor in service?.removeRequestObserver(token) }
+            }
+        } catch {
+            NSLog("Quick HUD cannot observe shortcut receipts: %@", error.localizedDescription)
+        }
+    }
+
+    init(schedule: @escaping (TimeInterval, DispatchWorkItem) -> Void) {
         self.schedule = schedule
-        panel = NSPanel(
-            contentRect: NSRect(origin: .zero, size: Self.size),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: true)
-        panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        panel.contentView = NSHostingView(rootView: QuickActionHUDView(model: model))
+        surface.install(QuickActionHUDView(model: model, surface: surface.render))
+        surface.onHover = { [weak self] in self?.hoverChanged($0) }
+        accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isShowing, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+                if self.dismissing {
+                    self.dismissing = false
+                    self.hide()
+                } else {
+                    self.showSurface(reduced: true)
+                }
+            }
+        }
+    }
+
+    isolated deinit {
+        removeObservation?()
+        if let accessibilityObserver { NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver) }
+    }
+
+    func receiveIntent(_ receipt: CommandReceipt) {
+        guard receipt.feature == .gameMode || receipt.feature == .noise else { return }
+        let name = receipt.feature == .gameMode ? "游戏模式" : "降噪模式"
+        if receipt.stage == .accepted {
+            guard visibleFeedback?.isPending != true else { return }
+            intentRequest = receipt.requestID
+        }
+        guard intentRequest == receipt.requestID else { return }
+        switch receipt.stage {
+        case .accepted, .queued: present(.scenePending("正在设置" + name + "…"))
+        case .sent: present(.scenePending("正在等待耳机确认" + name + "…"))
+        case .terminal:
+            intentRequest = nil
+            switch receipt.result {
+            case .confirmed: present(.sceneCompleted(name + "已确认"))
+            case .alreadySatisfied: present(.sceneCompleted(name + "已是目标状态"))
+            default: present(.failed(receipt.message ?? name + "未确认"))
+            }
+        }
     }
 
     func show(_ feedback: QuickActionFeedback) {
-        hideWorkItem?.cancel()
-        hideWorkItem = nil
-        presentationGeneration += 1
-        let continuesOperation = isShowing && model.feedback.isPending
-        if !continuesOperation { presentationVisibleFrame = pointerScreenVisibleFrame() }
+        if intentRequest != nil, case .failed = feedback { return }
+        intentRequest = nil
+        present(feedback)
+    }
+
+    private func present(_ feedback: QuickActionFeedback) {
+        if !dismissing && visibleFeedback == feedback && feedback.isPending { return }
+        cancelTimer()
+        dismissing = false
+        let first = !isShowing
         model.feedback = feedback
-        positionForFeedback(feedback)
-
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if !panel.isVisible { panel.alphaValue = 0 }
-        panel.orderFrontRegardless()
+        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // Yield the connection window before ordering this one in.
         setShowing(true)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = reduceMotion ? 0.10 : 0.16
-            panel.animator().alphaValue = 1
-        }
+        showSurface(reduced: reduced)
+        hovering = !first && surface.containsPointer()
+        guard let hold = feedback.holdDuration, !hovering else { return }
+        scheduleHide(after: hold + (first ? (reduced ? HUDMotionTokens.reducedTransition : HUDMotion.entry) : 0))
+    }
 
-        // Waiting belongs to the session. Only a terminal result starts a reading timer.
-        guard let hold = feedback.holdDuration else { return }
-        let generation = presentationGeneration
+    private func showSurface(reduced: Bool) {
+        let size = model.feedback.size
+        let maximum = HUDPanelLayout.maximumSize
+        surface.show(size: size, canvas: CGSize(width: maximum.width, height: max(maximum.height, size.height)),
+                     reduced: reduced)
+    }
+
+    private func hoverChanged(_ value: Bool) {
+        guard hovering != value, isShowing, !dismissing else { return }
+        hovering = value
+        guard !model.feedback.isPending else { return }
+        cancelTimer()
+        if !value { scheduleHide(after: HUDMotionTokens.hoverExitHold) }
+    }
+
+    private func scheduleHide(after delay: TimeInterval) {
+        let generation = self.generation
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.presentationGeneration == generation else { return }
+            guard let self, self.generation == generation else { return }
             self.hide()
         }
         hideWorkItem = work
-        schedule(hold, work)
+        schedule(delay, work)
+    }
+
+    private func cancelTimer() {
+        generation += 1
+        hideWorkItem?.cancel()
+        hideWorkItem = nil
     }
 
     func hide() {
-        guard panel.isVisible else { return }
-        hideWorkItem?.cancel()
-        hideWorkItem = nil
-        let generation = presentationGeneration
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = reduceMotion ? 0.10 : 0.16
-            panel.animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            guard let self, self.presentationGeneration == generation else { return }
-            self.panel.orderOut(nil)
-            self.presentationVisibleFrame = nil
+        guard isShowing, !dismissing else { return }
+        cancelTimer()
+        dismissing = true
+        let generation = self.generation
+        surface.dismiss(reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) { [weak self] in
+            guard let self, self.generation == generation else { return }
+            self.dismissing = false
             self.setShowing(false)
         }
     }
 
     func dismissImmediately() {
-        presentationGeneration += 1
-        hideWorkItem?.cancel()
-        hideWorkItem = nil
-        panel.orderOut(nil)
-        panel.alphaValue = 0
-        presentationVisibleFrame = nil
+        cancelTimer()
+        intentRequest = nil
+        dismissing = false
+        surface.stop()
         setShowing(false)
     }
 
@@ -147,51 +206,11 @@ final class QuickActionHUDController {
         isShowing = value
         onVisibilityChange?(value)
     }
-
-    /// Same slot as the connection HUD's compact card: top-right of the pointer's screen.
-    private func pointerScreenVisibleFrame() -> NSRect? {
-        let point = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) }
-            ?? NSScreen.main
-        return screen?.visibleFrame
-    }
-
-    private func positionForFeedback(_ feedback: QuickActionFeedback) {
-        guard let visibleFrame = presentationVisibleFrame else { return }
-        let height: CGFloat = if case .failed = feedback { 76 } else { Self.size.height }
-        panel.setFrame(NSRect(
-            x: visibleFrame.maxX - Self.size.width - 24,
-            y: visibleFrame.maxY - height - 22,
-            width: Self.size.width, height: height), display: true)
-    }
 }
 
-private struct QuickActionHUDView: View {
-    @ObservedObject var model: QuickActionHUDModel
-    private var feedback: QuickActionFeedback { model.feedback }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .foregroundStyle(tint)
-                .font(.system(size: 15, weight: .semibold))
-            Text(text)
-                .font(.callout.weight(.medium))
-                .lineLimit(feedback.isPending ? 1 : 2)
-                .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.opacity)
-        }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().stroke(tint.opacity(0.22), lineWidth: 1))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(text)
-        .animation(.easeOut(duration: 0.12), value: feedback)
-    }
-
-    private var text: String {
-        switch feedback {
+extension QuickActionFeedback {
+    var text: String {
+        switch self {
         case .waitingForMode:
             return "正在读取当前模式…"
         case .submitted:
@@ -204,9 +223,45 @@ private struct QuickActionHUDView: View {
         }
     }
 
+    var size: CGSize {
+        let width: CGFloat = text.count > 16 || text.contains("\n") ? 350 : 268
+        let bounds = (text as NSString).boundingRect(
+            with: CGSize(width: width - 76, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .medium)])
+        return CGSize(width: width, height: max(52, ceil(bounds.height) + 28))
+    }
+}
+
+struct QuickActionHUDView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject var model: QuickActionHUDModel
+    let surface: HUDRenderState
+    private var feedback: QuickActionFeedback { model.feedback }
+
+    var body: some View {
+        HUDCanvas(surface: surface) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .foregroundStyle(tint)
+                    .font(.system(size: 15, weight: .semibold))
+                Text(feedback.text)
+                    .font(.system(size: 14, weight: .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+            }
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(feedback.text)
+            .animation(reduceMotion ? nil : MotionTokens.feedback, value: feedback)
+        }
+    }
+
     private var symbol: String {
         switch feedback {
         case .waitingForMode, .submitted, .scenePending: return "hourglass"
+        case .confirmed(.transparency, _): return "ear"
         case .confirmed(let mode, _): return mode.symbol
         case .sceneCompleted: return "checkmark.circle"
         case .failed, .sceneFailed: return "exclamationmark.triangle.fill"

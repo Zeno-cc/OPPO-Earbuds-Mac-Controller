@@ -11,6 +11,7 @@ import Observation
 ///     power toggle in the UI drives, and
 ///   - the vendor RFCOMM control channel (`oppointeraction`), which carries noise-control
 ///     and per-bud battery. The latter only exists while the former is up.
+@MainActor
 @Observable
 final class Buds: NSObject {
 
@@ -19,7 +20,7 @@ final class Buds: NSObject {
 
     // MARK: - Published state
 
-    static let fallbackName = "耳机"
+    nonisolated static let fallbackName = "耳机"
     private static let lowBatteryNotificationError =
         "低电量通知未开启，请在系统设置 > 通知中允许耳机控制发送通知。"
 
@@ -218,7 +219,6 @@ final class Buds: NSObject {
     private(set) var isDeviceWriteBusy = false
 
     /// Scene/UI coordinators share this instance; injected sessions need no discovery.
-    @MainActor
     var commandService: BudsCommandService {
         if storedCommandService == nil {
             storedCommandService = BudsCommandService(now: quickNow, schedule: scheduleQuickTimeout)
@@ -230,11 +230,9 @@ final class Buds: NSObject {
     }
 
     private func submitCommand(_ command: BudsCommand) -> Bool {
-        MainActor.assumeIsolated {
-            let handle = commandService.submit(command, source: pendingQuickFeedback == nil ? "panel" : "quick")
-            if !handle.isAccepted { lastError = handle.receipt.message }
-            return handle.isAccepted
-        }
+        let handle = commandService.submit(command, source: pendingQuickFeedback == nil ? "panel" : "quick")
+        if !handle.isAccepted { lastError = handle.receipt.message }
+        return handle.isAccepted
     }
     private var disconnectObserver: IOBluetoothUserNotification?
 
@@ -303,12 +301,14 @@ final class Buds: NSObject {
         pollTimer = Timer.scheduledTimer(
             withTimeInterval: Self.pollInterval, repeats: true
         ) { [weak self] _ in
-            guard let self else { return }
-            self.refreshConnectionState()
-            self.ticks += 1
-            self.refreshBattery()
-            self.refreshSoundFeatures()
-            if self.ticks % Self.ticksPerConnectAttempt == 0 { self.attemptAutoConnect() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.refreshConnectionState()
+                self.ticks += 1
+                self.refreshBattery()
+                self.refreshSoundFeatures()
+                if self.ticks % Self.ticksPerConnectAttempt == 0 { self.attemptAutoConnect() }
+            }
         }
         pollTimer?.tolerance = Self.pollInterval / 2   // no deadline worth a forced wakeup
         attemptAutoConnect()
@@ -350,7 +350,7 @@ final class Buds: NSObject {
         }
 
         batteryNotificationCoordinator.requestAuthorization { [weak self] granted, error in
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 let accepted = granted && error == nil
                 self.settings.setLowBatteryNotificationsEnabled(accepted)
@@ -425,10 +425,11 @@ final class Buds: NSObject {
         // pending narration so the popover and a stale quick action cannot both act.
         cancelQuickIntent()
         let version = WhatsNewView.version
-        guard WhatsNewPresentationPolicy.requestIfNeeded(version: version, settings: settings)
+        guard let onWhatsNewRequested,
+              WhatsNewPresentationPolicy.requestIfNeeded(version: version, settings: settings)
         else { return false }
-        onWhatsNewRequested?()
-        return onWhatsNewRequested != nil
+        onWhatsNewRequested()
+        return true
     }
 
     func showWhatsNew() {
@@ -537,7 +538,7 @@ final class Buds: NSObject {
         }
     }
 
-    private static func normalizedAddress(_ value: String) -> String {
+    nonisolated private static func normalizedAddress(_ value: String) -> String {
         DeviceSelectionPolicy.normalizedAddress(value)
     }
 
@@ -556,7 +557,7 @@ final class Buds: NSObject {
     // MARK: - Power toggle
 
     func connect(auto: Bool = false) {
-        guard !isBusy, let device else { return }
+        guard !isBusy, let address = device?.addressString else { return }
         isAutoConnecting = auto
         // Intent is cleared straight away — the user asked for on, so the auto-connect poll
         // must be free to keep retrying. What holds the menu bar item in place across the
@@ -568,7 +569,7 @@ final class Buds: NSObject {
         onStateChange?()
         // openConnection blocks until the baseband link is up or times out.
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = device.openConnection()
+            let result = IOBluetoothDevice(addressString: address)?.openConnection() ?? kIOReturnNoDevice
             DispatchQueue.main.async {
                 self.isBusy = false
                 self.isAutoConnecting = false
@@ -593,7 +594,7 @@ final class Buds: NSObject {
     }
 
     func disconnect() {
-        guard !isBusy, let device else { return }
+        guard !isBusy, let address = device?.addressString else { return }
         // The user asked for down — an earlier up-assertion must not outvote them while
         // closeConnection completes.
         linkAssertedUntil = .distantPast
@@ -607,7 +608,7 @@ final class Buds: NSObject {
         isBusy = true
         closeControlChannel(intent: .disconnectedByUser)
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = device.closeConnection()
+            let result = IOBluetoothDevice(addressString: address)?.closeConnection() ?? kIOReturnNoDevice
             DispatchQueue.main.async {
                 self.isBusy = false
                 if result != kIOReturnSuccess { self.lastError = Self.describe(result) }
@@ -628,11 +629,11 @@ final class Buds: NSObject {
             selector: #selector(deviceDidDisconnect(_:device:)))
     }
 
-    @objc private func deviceDidConnect(_ notification: IOBluetoothUserNotification, device connected: IOBluetoothDevice) {
-        guard connected.addressString == device?.addressString else { return }
-        // Re-register per connection; the disconnect notification is one-shot.
-        armDisconnectObserver(for: connected)
+    @objc nonisolated private func deviceDidConnect(_ notification: IOBluetoothUserNotification, device connected: IOBluetoothDevice) {
+        let address = connected.addressString
         DispatchQueue.main.async {
+            guard let device = self.device, let address, address == device.addressString else { return }
+            self.armDisconnectObserver(for: device)
             // A link coming back after a switch-off is macOS re-establishing audio for an
             // earbud that is still being worn, not the user asking for the buds back. It is
             // not evidence of intent, so it does not clear `isSwitchedOff` — nor is there any
@@ -645,10 +646,11 @@ final class Buds: NSObject {
         }
     }
 
-    @objc private func deviceDidDisconnect(_ notification: IOBluetoothUserNotification, device disconnected: IOBluetoothDevice) {
-        // Fired means spent — it is one-shot — so nil without unregister is correct here.
-        disconnectObserver = nil
+    @objc nonisolated private func deviceDidDisconnect(_ notification: IOBluetoothUserNotification, device disconnected: IOBluetoothDevice) {
+        let address = disconnected.addressString
         DispatchQueue.main.async {
+            guard let address, address == self.device?.addressString else { return }
+            self.disconnectObserver = nil
             self.linkAssertedUntil = .distantPast   // a real drop beats any grace window
             self.closeControlChannel()
             self.refreshConnectionState()
@@ -691,7 +693,7 @@ final class Buds: NSObject {
     /// Reads the name Bluetooth settings shows. Each device is a single-pair dictionary
     /// keyed by its display name, so the key is the value we want and the address inside
     /// identifies which entry is ours.
-    private static func displayNameFromSystemProfiler(address: String) -> String? {
+    nonisolated private static func displayNameFromSystemProfiler(address: String) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
         process.arguments = ["SPBluetoothDataType", "-json"]
@@ -930,7 +932,7 @@ final class Buds: NSObject {
     private func closeControlChannel(intent: ConnectionIntent = .automatic) {
         earbudsSession?.close(intent: intent)
         earbudsSession = nil
-        MainActor.assumeIsolated { storedCommandService?.bind(session: nil, targetDeviceID: nil) }
+        storedCommandService?.bind(session: nil, targetDeviceID: nil)
         isDeviceWriteBusy = false
         controlTransport = nil
         isControlChannelOpen = false
@@ -949,10 +951,8 @@ final class Buds: NSObject {
 
     private func syncSessionState() {
         guard let earbudsSession else { return }
-        MainActor.assumeIsolated {
-            storedCommandService?.bind(session: earbudsSession,
-                targetDeviceID: selectedDeviceAddress ?? earbudsSession.sessionID.uuidString)
-        }
+        storedCommandService?.bind(session: earbudsSession,
+            targetDeviceID: selectedDeviceAddress ?? earbudsSession.sessionID.uuidString)
         isControlChannelOpen = earbudsSession.connectionState == .ready
         isDeviceWriteBusy = earbudsSession.writeLeaseID != nil
             || earbudsSession.state.operations.values.contains(where: { $0.phase.isPending })
@@ -1323,16 +1323,18 @@ final class Buds: NSObject {
         ]
         testLog("cycling modes, 3s apart")
         testTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            guard let next = self.testQueue.first else {
-                self.testLog("mode cycle complete")
-                self.testTimer?.invalidate()
-                self.testTimer = nil
-                return
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                guard let next = self.testQueue.first else {
+                    self.testLog("mode cycle complete")
+                    self.testTimer?.invalidate()
+                    self.testTimer = nil
+                    return
+                }
+                self.testQueue.removeFirst()
+                self.testLog("commanding \(next.label)")
+                next.send()
             }
-            self.testQueue.removeFirst()
-            self.testLog("commanding \(next.label)")
-            next.send()
         }
     }
 

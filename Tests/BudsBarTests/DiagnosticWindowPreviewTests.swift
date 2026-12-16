@@ -12,7 +12,7 @@ final class DiagnosticWindowPreviewTests: XCTestCase {
     @MainActor
     func testFourStatesPreviewLongLabelsAndSmallWindowStayNonModal() async throws {
         _ = NSApplication.shared
-        let store = DiagnosticStore(appVersion: "1.8.0", osVersion: "26.0", now: { 100 })
+        let store = DiagnosticStore(appVersion: "1.7.0", osVersion: "26.0", now: { 100 })
         store.selectDevice(UUID(), profile: .encoAir5Pro)
         store.updateConnection(systemBluetooth: .ready, controlChannel: .ready)
         store.recordBattery(slot: .left, reading: BatteryReading(level: 85), source: .report, observedAt: 100)
@@ -38,12 +38,14 @@ final class DiagnosticWindowPreviewTests: XCTestCase {
         let preview = try XCTUnwrap(coordinator.preview)
         XCTAssertEqual(preview.data, Data(preview.json.utf8))
         try draw("diagnostics-json-preview", coordinator: coordinator)
+        try draw("diagnostics-json-small-dark", coordinator: coordinator,
+                 size: DiagnosticPanelController.minimumContentSize, dark: true)
         await coordinator.savePreview()
         XCTAssertEqual(coordinator.phase, .cancelled)
     }
 
     @MainActor
-    func testRepeatedOwnedWindowCreationAndCloseDoesNotRetainControllerOrChangeStore() {
+    func testRepeatedOwnedWindowCreationAndCloseDoesNotRetainControllerOrChangeStore() async {
         _ = NSApplication.shared
         let store = DiagnosticStore(now: { 0 })
         for _ in 0..<100 {
@@ -59,7 +61,7 @@ final class DiagnosticWindowPreviewTests: XCTestCase {
     }
 
     @MainActor
-    func testFrameFitsActualTitlebarOnSmallScreenAndHostDoesNotAutoResize() {
+    func testFrameFitsActualTitlebarOnSmallScreenAndHostDoesNotAutoResize() async {
         _ = NSApplication.shared
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: DiagnosticPanelController.initialContentSize),
             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)

@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
-"""Validate the four real system actions in a v1.8 app's generated metadata."""
+"""Validate the four real system actions in the app's generated metadata."""
 import json
 from pathlib import Path
 import sys
 
-REQUIRED_ACTIONS = {"ApplyEarbudSceneIntent", "SetEarbudNoiseIntent",
-                    "SetEarbudGameModeIntent", "GetEarbudStatusIntent"}
+BOOL = {"primitive": {"wrapper": {"typeIdentifier": 1}}}
+PARAMETERS = {
+    "ApplyEarbudSceneIntent": {"scene": (False, {"entity": {"wrapper": {"typeName": "SceneEntity"}}})},
+    "SetEarbudNoiseIntent": {
+        "mode": (False, {"linkEnumeration": {"wrapper": {"identifier": "EarbudNoiseMode"}}}),
+        "level": (True, {"linkEnumeration": {"wrapper": {"identifier": "EarbudANCStrength"}}}),
+    },
+    "SetEarbudGameModeIntent": {"enabled": (False, BOOL)},
+    "GetEarbudStatusIntent": {"refresh": (False, BOOL)},
+}
+REQUIRED_ACTIONS = set(PARAMETERS)
 
 
 def validate(resources):
@@ -19,12 +28,23 @@ def validate(resources):
         action = actions[name]
         if action.get("fullyQualifiedTypeName") != "BudsBar." + name:
             raise ValueError("App Intent belongs to a different module")
-        if not action.get("isDiscoverable") or not action.get("openAppWhenRun"):
+        if action.get("isDiscoverable") is not True or action.get("openAppWhenRun") is not True:
             raise ValueError("App Intent must be discoverable and enter the main app")
-    if "SceneEntity" not in content.get("entities", {}):
+        params = action.get("parameters", [])
+        actual = {p.get("name"): (p.get("isOptional"), p.get("valueType")) for p in params}
+        if actual != PARAMETERS[name] or len(params) != len(actual):
+            raise ValueError("Incorrect App Intent parameters: " + name)
+    entity = content.get("entities", {}).get("SceneEntity", {})
+    query = content.get("queries", {}).get("SceneEntityQuery", {})
+    if (entity.get("fullyQualifiedTypeName") != "BudsBar.SceneEntity"
+            or entity.get("defaultQueryIdentifier") != "BudsBar.SceneEntityQuery"
+            or query.get("fullyQualifiedIdentifier") != "BudsBar.SceneEntityQuery"
+            or query.get("entityType") != "SceneEntity"
+            or query.get("defaultQueryForEntity") is not True):
         raise ValueError("Stable scene entity metadata is missing")
     shortcuts = content.get("autoShortcuts", [])
-    if not shortcuts or not content.get("autoShortcutProviderMangledName"):
+    if (not REQUIRED_ACTIONS.issubset(s.get("actionIdentifier") for s in shortcuts)
+            or not content.get("autoShortcutProviderMangledName")):
         raise ValueError("App Shortcuts provider metadata is missing")
     return content
 

@@ -19,6 +19,8 @@ import BudsCore
             controller = ConnectionHUDPanelController(pointerLocation: { pointer.point }, scheduleTransition: { delay, item in
                 clock.schedule(after: delay) { if !item.isCancelled { item.perform() } }
             }, shouldReduceMotion: { preference.reduceMotion })
+            controller.surface.style = { .floating }
+            controller.surface.now = { clock.now }
         }
         final class Preference {
             var reduceMotion: Bool
@@ -26,7 +28,7 @@ import BudsCore
         }
         let preference: Preference
         var window: NSWindow? {
-            NSApp.windows.first { $0.isVisible && $0.contentViewController is NSHostingController<ConnectionHUDView> }
+            controller.surface.panel.isVisible ? controller.surface.panel : nil
         }
         var model: ConnectionHUDViewModel? {
             (window?.contentViewController as? NSHostingController<ConnectionHUDView>)?.rootView.model
@@ -102,6 +104,7 @@ import BudsCore
         defer { h.controller.dismissImmediately() }
         h.show()
         h.clock.advance(by: 1)
+        h.controller.surface.tick()
         let window = try #require(h.window)
         let model = try #require(h.model)
         h.pointer.point = NSPoint(x: window.frame.midX, y: window.frame.midY)
@@ -122,6 +125,7 @@ import BudsCore
         defer { h.controller.dismissImmediately() }
         h.show()
         h.clock.advance(by: HUDMotionTokens.compactEnter + HUDMotionTokens.compactHold)
+        h.controller.surface.tick()
         let window = try #require(h.window)
         let model = try #require(h.model)
         #expect(model.presentationState == .expanding(.container))
@@ -139,6 +143,7 @@ import BudsCore
         let h = Harness()
         h.show()
         h.clock.advance(by: 1)
+        h.controller.surface.tick()
         let window = try #require(h.window)
         let model = try #require(h.model)
         h.pointer.point = NSPoint(x: window.frame.midX, y: window.frame.midY)

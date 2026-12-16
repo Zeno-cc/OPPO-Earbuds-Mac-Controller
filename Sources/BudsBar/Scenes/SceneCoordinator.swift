@@ -106,7 +106,7 @@ final class SceneCoordinator {
         sessionToken = service.observe { [weak self] in self?.receive($0) }
     }
 
-    deinit {
+    isolated deinit {
         deadlineWork?.cancel()
         preparationDeadline?.cancel()
         // App-owned for its lifetime; explicit shutdown also completes active waiters.

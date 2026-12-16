@@ -7,12 +7,13 @@ final class PresentationTests: XCTestCase {
     func testRepositoryFooterOpensOnlyTheProjectPage() {
         XCTAssertEqual(RepositoryDestination.url.absoluteString,
                        "https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller")
-        XCTAssertEqual(RepositoryDestination.footerHeight, 54)
+        XCTAssertEqual(RepositoryDestination.footerHeight, 34)
     }
 
     /// A fixed-height release panel clipped the added v1.5 rows into "…". The panel must be
     /// sized from its content, so adding a feature can never hide one.
-    func testWhatsNewPanelIsTallEnoughForItsContent() {
+    @MainActor
+    func testWhatsNewPanelIsTallEnoughForItsContent() async {
         let hosting = NSHostingController(rootView: WhatsNewView {})
         hosting.sizingOptions = [.preferredContentSize]
         let neededHeight = hosting.view.fittingSize.height
@@ -27,7 +28,7 @@ final class PresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testRepositoryFooterRendersAtPanelWidthInBothAppearances() throws {
+    func testRepositoryFooterRendersAtPanelWidthInBothAppearances() async throws {
         for scheme in [ColorScheme.light, .dark] {
             let view = RepositoryFooter().frame(width: PanelDesignTokens.width)
                 .background(scheme == .light ? Color.white : Color.black)
@@ -45,7 +46,7 @@ final class PresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testEQSliderUsesThirteenDiscreteVerticalSteps() {
+    func testEQSliderUsesThirteenDiscreteVerticalSteps() async {
         let slider = EQBandSlider.makeSlider()
         XCTAssertTrue(slider.isVertical)
         XCTAssertEqual(slider.minValue, -6)
@@ -64,7 +65,7 @@ final class PresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testCustomEQHostDoesNotDriveWindowSizeFromChangingContent() {
+    func testCustomEQHostDoesNotDriveWindowSizeFromChangingContent() async {
         _ = NSApplication.shared
         let host = CustomEqualizerPanelController.makeHost(rootView: Text("正在读取…"))
         XCTAssertTrue(host.sizingOptions.isEmpty,
@@ -294,7 +295,8 @@ final class PresentationTests: XCTestCase {
     /// Regression guard: the readout owns the real status-button height, and the ink itself
     /// must remain centred. This deliberately renders `MenuBarBatteryLabel`, not an ordinary
     /// `NSButton`; the latter was the false oracle that allowed the clipped layout to recur.
-    func testStackedMenuBarLabelCentresInkInsideStatusButtonHeight() throws {
+    @MainActor
+    func testStackedMenuBarLabelCentresInkInsideStatusButtonHeight() async throws {
         let height: CGFloat = 26
         let label = MenuBarBatteryLabel(frame: NSRect(x: 0, y: 0, width: 120, height: height))
         label.appearance = NSAppearance(named: .aqua)

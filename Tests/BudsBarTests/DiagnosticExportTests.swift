@@ -69,7 +69,7 @@ final class DiagnosticExportTests: XCTestCase {
     @MainActor
     func testSensitiveTransportCurveErrorsAndIdentitiesNeverEnterExportEvenWithRawTraceEnvironment() async throws {
         let privateText = "AA:BB:CC:DD:EE:FF /Users/private/secret custom-private-curve aa0f00"
-        let store = DiagnosticStore(appVersion: "1.8.0", osVersion: "26.0", now: { 100 })
+        let store = DiagnosticStore(appVersion: "1.7.0", osVersion: "26.0", now: { 100 })
         let device = UUID(), session = UUID(), request = UUID()
         store.selectDevice(device, profile: .encoAir5Pro)
         var receipt = CommandReceipt(requestID: request, sessionID: session, generation: 1, feature: .equalizer)
@@ -172,7 +172,7 @@ final class DiagnosticExportTests: XCTestCase {
     }
 
     @MainActor
-    func testBluetoothReadyDoesNotImplyControlReadyAndNewDeviceDoesNotInheritCache() {
+    func testBluetoothReadyDoesNotImplyControlReadyAndNewDeviceDoesNotInheritCache() async {
         let store = DiagnosticStore(now: { 0 })
         store.selectDevice(UUID(), profile: .encoAir5Pro)
         store.updateConnection(systemBluetooth: .ready, controlChannel: .failed)
@@ -188,7 +188,7 @@ final class DiagnosticExportTests: XCTestCase {
     }
 
     @MainActor
-    func testInformationFailureAndCancelRetainRealFirmwareAndIndependentRefreshState() {
+    func testInformationFailureAndCancelRetainRealFirmwareAndIndependentRefreshState() async {
         let store = DiagnosticStore(now: { 100 })
         store.selectDevice(UUID(), profile: .encoAir5Pro)
         let info = DeviceInformation(modelIdentifier: DeviceInformationField("OPPO Enco Air5 Pro", source: .profileMetadata),
@@ -206,7 +206,7 @@ final class DiagnosticExportTests: XCTestCase {
     }
 
     @MainActor
-    func testReceiptStagesKeepActualSentTimeAndCancelledExecutionOutcome() {
+    func testReceiptStagesKeepActualSentTimeAndCancelledExecutionOutcome() async {
         var clock: TimeInterval = 100
         let store = DiagnosticStore(now: { clock })
         var receipt = CommandReceipt(requestID: UUID(), sessionID: UUID(), generation: 1, feature: .noise)
@@ -228,7 +228,7 @@ final class DiagnosticExportTests: XCTestCase {
     }
 
     @MainActor
-    func testInjectedProviderKeepsMissingCacheTimeUnknownAndNarrowCommandHookUsesActualReceiptTime() {
+    func testInjectedProviderKeepsMissingCacheTimeUnknownAndNarrowCommandHookUsesActualReceiptTime() async {
         var clock: TimeInterval = 100
         let device = UUID(), session = UUID(), request = UUID()
         var state = EarbudsState()

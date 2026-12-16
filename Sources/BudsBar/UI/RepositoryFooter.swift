@@ -2,7 +2,7 @@ import SwiftUI
 
 enum RepositoryDestination {
     static let url = URL(string: "https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller")!
-    static let footerHeight: CGFloat = 54
+    static let footerHeight: CGFloat = 34
 }
 
 struct RepositoryFooter: View {
@@ -11,11 +11,11 @@ struct RepositoryFooter: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Divider().opacity(PanelDesignTokens.dividerOpacity)
+            PanelDivider()
             HStack(spacing: 8) {
                 Button(action: openRepository) {
                     HStack(spacing: 7) {
-                        GitHubMark().fill(.primary).frame(width: 15, height: 15)
+                        GitHubMark().fill(.secondary).frame(width: 13, height: 13)
                         Text("GitHub")
                     }
                 }
@@ -53,11 +53,11 @@ private struct RepositoryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(isStar && hovered ? Color(nsColor: .systemBrown) : Color.primary.opacity(0.75))
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(.primary.opacity(configuration.isPressed ? 0.12 : hovered ? 0.08 : PanelDesignTokens.controlFillOpacity),
+            .font(.system(size: 11, weight: .regular))
+            .foregroundStyle(isStar && hovered ? Color(nsColor: .systemBrown) : Color.secondary)
+            .padding(.horizontal, 6)
+            .frame(height: 26)
+            .background(.primary.opacity(configuration.isPressed ? 0.12 : hovered ? 0.08 : 0),
                         in: RoundedRectangle(cornerRadius: PanelDesignTokens.controlRadius))
             .contentShape(RoundedRectangle(cornerRadius: PanelDesignTokens.controlRadius))
             .opacity(isEnabled ? 1 : 0.5)

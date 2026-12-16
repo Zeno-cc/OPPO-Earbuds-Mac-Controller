@@ -1,12 +1,13 @@
 import BudsCore
 import Foundation
 
+@MainActor
 struct EarbudsIntentError: LocalizedError {
-    let code: String
-    let message: String
+    nonisolated let code: String
+    nonisolated let message: String
     var receipt: CommandReceipt? = nil
     var sceneState: SceneExecutionState? = nil
-    var errorDescription: String? { "\(code)：\(message)" }
+    nonisolated var errorDescription: String? { "\(code)：\(message)" }
 }
 
 /// Borrow the app's existing owners. This object never discovers/connects a

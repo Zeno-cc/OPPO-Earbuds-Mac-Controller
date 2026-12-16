@@ -3,8 +3,8 @@ import BudsCore
 import Foundation
 
 struct SceneEntity: AppEntity {
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "耳机场景"
-    static var defaultQuery = SceneEntityQuery()
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "耳机场景"
+    static let defaultQuery = SceneEntityQuery()
     let id: UUID
     @Property(title: "场景名称") var name: String
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
@@ -19,8 +19,9 @@ struct SceneEntityQuery: EntityQuery {
     /// Test injection still uses the real store/coordinator, not a mock entity map.
     init(executor: EarbudsIntentExecutor) { self.executor = executor }
 
+    @MainActor
     func entities(for identifiers: [UUID]) async throws -> [SceneEntity] {
-        let executor = try await currentExecutor()
+        let executor = try currentExecutor()
         let definitions = try await executor.sceneDefinitions()
         return try identifiers.map { id in
             guard let definition = definitions.first(where: { $0.id == id }) else {
@@ -29,12 +30,14 @@ struct SceneEntityQuery: EntityQuery {
             return SceneEntity(definition)
         }
     }
+    @MainActor
     func suggestedEntities() async throws -> [SceneEntity] {
-        let executor = try await currentExecutor()
+        let executor = try currentExecutor()
         return try await executor.sceneDefinitions().map(SceneEntity.init)
     }
-    private func currentExecutor() async throws -> EarbudsIntentExecutor {
+    @MainActor
+    private func currentExecutor() throws -> EarbudsIntentExecutor {
         if let executor { return executor }
-        return try await EarbudsIntentRuntime.shared.requireExecutor()
+        return try EarbudsIntentRuntime.shared.requireExecutor()
     }
 }

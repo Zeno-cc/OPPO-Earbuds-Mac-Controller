@@ -6,7 +6,7 @@ struct NoiseControlSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing12) {
+        VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
             HStack {
                 SectionHeader("降噪")
                 Spacer()
@@ -25,29 +25,23 @@ struct NoiseControlSection: View {
                 action: { buds.set(mode: $0) })
 
             if buds.mode == .noiseCancellation {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("降噪强度")
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
-
-                    CompactSegmentedControl(
-                        values: ANCLevel.allCases,
-                        selection: buds.ancLevel,
-                        pendingValue: buds.pendingANCLevel,
-                        size: .secondary,
-                        isEnabled: canSwitchModes,
-                        isBusy: isNoisePending,
-                        accessibilityLabel: "降噪强度",
-                        label: { $0.label },
-                        action: { buds.set(ancLevel: $0) })
-
-                    Text(buds.ancLevel?.detail ?? "降噪强度未知")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                CompactSegmentedControl(
+                    values: ANCLevel.allCases,
+                    selection: buds.ancLevel,
+                    pendingValue: buds.pendingANCLevel,
+                    size: .secondary,
+                    isEnabled: canSwitchModes,
+                    isBusy: isNoisePending,
+                    accessibilityLabel: "降噪强度",
+                    label: { $0.label },
+                    action: { buds.set(ancLevel: $0) })
+                .help(buds.ancLevel?.detail ?? "降噪强度未知")
+                .accessibilityHint(buds.ancLevel?.detail ?? "降噪强度未知")
                 .transition(.opacity.animation(reduceMotion
                     ? MotionTokens.feedback : .easeOut(duration: MotionTokens.standard)))
+                if buds.ancLevel == nil {
+                    Text("降噪强度未知").font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             if let note = modeSwitchingNote {

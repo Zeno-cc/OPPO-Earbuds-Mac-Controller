@@ -1,4 +1,4 @@
-public enum BatteryComponent: Hashable {
+public enum BatteryComponent: Hashable, Sendable {
     case left
     case right
     case enclosure

@@ -23,19 +23,24 @@ struct DiagnosticView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
-                Text("连接诊断").font(.title2.weight(.semibold))
+            VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
+                Text("连接诊断").font(.system(size: PanelDesignTokens.deviceNameSize, weight: .semibold))
                 Text("蓝牙播放、耳机控制和有效数据分别显示；Mac 音频路由有独立结果。")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }.padding(PanelDesignTokens.spacing20)
-            Divider()
+                    .font(PanelDesignTokens.bodyFont).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, PanelDesignTokens.contentInset)
+            .padding(.vertical, PanelDesignTokens.headerVerticalInset)
+            PanelDivider()
             ScrollView {
-                VStack(alignment: .leading, spacing: PanelDesignTokens.spacing16) {
+                VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
                     if let preview = coordinator.preview { previewSection(preview) }
                     else { statusSections }
-                }.padding(PanelDesignTokens.spacing20).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, PanelDesignTokens.contentInset)
+                .padding(.vertical, PanelDesignTokens.spacing12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
+            PanelDivider()
             footer
         }
         .background(.regularMaterial)
@@ -51,43 +56,43 @@ struct DiagnosticView: View {
 
     private var statusSections: some View {
         let status = coordinator.store.status
-        return VStack(alignment: .leading, spacing: PanelDesignTokens.spacing16) {
+        return VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
             Group {
-                Text("连接与数据").font(.headline)
+                Text("连接与数据").font(PanelDesignTokens.sectionTitleFont)
                 row("系统蓝牙", status.systemBluetooth.label)
                 row("厂商控制通道", status.controlChannel.label)
                 row("最近有效数据", status.latestValidData.isUnknown ? "未知" : evidence(status.latestValidData.source, status.latestValidData.asOf))
                 Text("能播放声音不代表控制通道可用。历史观测不代表此刻实时状态。")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
                 if let retryControl {
                     Button("重试控制连接", action: retryControl)
                         .disabled(!canRetryControl() || status.controlChannel == .connecting)
                         .help("仅重试厂商控制通道，不默认断开蓝牙音频")
                 }
             }
-            Divider()
-            Text("最后观测到的电量").font(.headline)
+            PanelDivider().padding(.vertical, PanelDesignTokens.spacing4)
+            Text("最后观测到的电量").font(PanelDesignTokens.sectionTitleFont)
             ForEach(status.battery, id: \.slot) { battery in
                 VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
                     row(battery.slot.label, battery.percentage.value.map { "\($0)%" } ?? "未知")
                     Text(evidence(battery.percentage.source, battery.percentage.asOf)
                         + (battery.charging.value.map { $0 ? " · 充电中" : " · 未充电" } ?? " · 充电状态未知"))
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.accessibilityElement(children: .combine)
             }
-            Divider()
-            Text("已知设备信息").font(.headline)
+            PanelDivider().padding(.vertical, PanelDesignTokens.spacing4)
+            Text("已知设备信息").font(PanelDesignTokens.sectionTitleFont)
             row("型号", status.model.value ?? "未知")
-            Text(evidence(status.model.source, status.model.asOf)).font(.caption).foregroundStyle(.secondary)
+            Text(evidence(status.model.source, status.model.asOf)).font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
             row("实际固件", status.firmware.value ?? "未知")
-            Text(evidence(status.firmware.source, status.firmware.asOf)).font(.caption).foregroundStyle(.secondary)
+            Text(evidence(status.firmware.source, status.firmware.asOf)).font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
             row("刷新结果", status.informationRefresh.label)
             if let refreshInformation {
                 Button("刷新设备信息", action: refreshInformation)
                     .disabled(status.informationRefresh == .loading || status.controlChannel != .ready)
             }
-            Divider()
-            Text("最近请求（耳机与音频结果分开）").font(.headline)
+            PanelDivider().padding(.vertical, PanelDesignTokens.spacing4)
+            Text("最近请求（耳机与音频结果分开）").font(PanelDesignTokens.sectionTitleFont)
             if coordinator.store.recentRequests.isEmpty {
                 Text("尚无请求记录").foregroundStyle(.secondary)
             }
@@ -96,12 +101,12 @@ struct DiagnosticView: View {
                 VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
                     row(event.feature.label + " · " + event.requestAlias, event.resultCode.label)
                     Text("阶段：\(event.stage.label) · 来源：\(event.source.label) · 发送：\(time(event.sentAt))")
-                        .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary).textSelection(.enabled)
                     if let execution = event.executionResult {
-                        Text("实际执行结果：\(execution.label)").font(.caption)
+                        Text("实际执行结果：\(execution.label)").font(PanelDesignTokens.captionFont)
                     }
                     if let done = event.completedCount, let total = event.totalCount {
-                        Text("已完成 \(done)/\(total) 项").font(.caption)
+                        Text("已完成 \(done)/\(total) 项").font(PanelDesignTokens.captionFont)
                     }
                     if let retryRequest, canRetryRequest(request.id) {
                         Button("手动重试\(event.feature.label)") { retryRequest(request.id) }
@@ -110,17 +115,17 @@ struct DiagnosticView: View {
                 }.accessibilityElement(children: .contain)
             }
             Text("最近保留 \(coordinator.store.eventCount) 条事件；已截取 \(coordinator.store.droppedEventCount) 条。原始追踪始终排除在普通导出之外。")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func previewSection(_ preview: DiagnosticExportPreview) -> some View {
-        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing12) {
-            Text("将保存的完整 JSON").font(.headline)
+        VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
+            Text("将保存的完整 JSON").font(PanelDesignTokens.sectionTitleFont)
             Text("\(preview.data.count) 字节 · \(preview.eventCount) 条事件 · 截取 \(preview.droppedEventCount + preview.byteTruncatedEventCount) 条")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
             Text("此预览已冻结。导出只保存下方内容；不含地址、路径、曲线名、原始追踪，也不会上传。")
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                .font(PanelDesignTokens.bodyFont).fixedSize(horizontal: false, vertical: true)
             Text(preview.json).font(.system(.caption, design: .monospaced))
                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("将保存的脱敏诊断 JSON")
@@ -130,7 +135,7 @@ struct DiagnosticView: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
-            Text(coordinator.phase.message).font(.callout)
+            Text(coordinator.phase.message).font(PanelDesignTokens.bodyFont)
                 .foregroundStyle(coordinator.phase == .failed ? Color.red : Color.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -148,7 +153,9 @@ struct DiagnosticView: View {
                         .disabled(coordinator.phase.isBusy).keyboardShortcut("e", modifiers: .command)
                 }
             }
-        }.padding(PanelDesignTokens.spacing16)
+        }
+        .padding(.horizontal, PanelDesignTokens.contentInset)
+        .padding(.vertical, PanelDesignTokens.headerVerticalInset)
     }
 
     private func row(_ title: String, _ value: String) -> some View {

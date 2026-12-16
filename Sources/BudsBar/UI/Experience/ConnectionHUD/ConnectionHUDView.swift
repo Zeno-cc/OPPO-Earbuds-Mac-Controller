@@ -7,65 +7,74 @@ struct ConnectionHUDView: View {
     @ObservedObject var model: ConnectionHUDViewModel
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     private var reduceMotion: Bool { systemReduceMotion || model.reduceMotion }
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-    private var isHovered: Bool { model.isHovered }
+    @ObservedObject var surface: HUDRenderState
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-
-        content
-            .frame(width: surfaceSize.width, height: surfaceSize.height, alignment: .leading)
-            .background {
-                if reduceTransparency {
-                    shape.fill(Color(nsColor: .windowBackgroundColor))
+        HUDCanvas(surface: surface) {
+            content
+                .animation(secondaryAnimation, value: model.presentationState.showsBattery)
+                .animation(secondaryAnimation, value: model.presentationState.showsMode)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(accessibilitySummary)
+                .transaction {
+                    if reduceMotion {
+                        $0.animation = nil
+                        $0.disablesAnimations = true
+                    }
                 }
-            }
-            .glassEffect(reduceTransparency ? .identity : .regular, in: shape)
-            .overlay {
-                shape.fill(Color.white.opacity(isHovered && !reduceTransparency ? 0.045 : 0))
-            }
-            .overlay {
-                shape.stroke(
-                    Color.primary.opacity(contrast == .increased ? 0.30 : 0.10),
-                    lineWidth: contrast == .increased ? 1 : 0.75)
-            }
-            .clipShape(shape)
-            .contentShape(shape)
-            .scaleEffect(surfaceScale)
-            .opacity(model.presentationState == .hidden ? 0 : 1)
-            .onHover { hovering in
-                model.onHoverChange?(hovering)
-            }
-            .animation(containerAnimation, value: model.presentationState.usesExpandedGeometry)
-            .animation(secondaryAnimation, value: model.presentationState.showsBattery)
-            .animation(secondaryAnimation, value: model.presentationState.showsMode)
-            .animation(presentationAnimation, value: surfaceScale)
-            .animation(.easeOut(duration: MotionTokens.fast), value: isHovered)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(accessibilitySummary)
-            // AppKit fades the whole window in reduced mode; no SwiftUI transaction
-            // may interpolate the card's frame, typography or artwork underneath it.
-            .transaction {
-                if reduceMotion {
-                    $0.animation = nil
-                    $0.disablesAnimations = true
-                }
-            }
+        }
     }
 
+    @ViewBuilder
     private var content: some View {
-        HStack(spacing: isExpandedGeometry ? 14 : 10) {
-            EarbudsArtworkView(size: .hero)
-                .scaleEffect(isExpandedGeometry ? 1 : 0.67)
-                .frame(
-                    width: isExpandedGeometry ? 54 : 36,
-                    height: isExpandedGeometry ? 54 : 36)
+        if surface.layout?.attached == true {
+            attachedContent
+        } else {
+            standardContent
+        }
+    }
 
-            VStack(alignment: .leading, spacing: isExpandedGeometry ? 4 : 2) {
+    private var attachedContent: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "airpodspro")
+                .font(.system(size: 21, weight: .medium))
+                .frame(width: 25)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(model.snapshot?.deviceName ?? Buds.fallbackName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .minimumScaleFactor(0.8)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Text(eventTitle)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(model.event == .unexpectedDisconnected ? Color.red : Color.green)
+                        .fixedSize()
+                }
+                if model.event != .unexpectedDisconnected, let snapshot = model.snapshot,
+                   !snapshot.battery.items.isEmpty {
+                    batteryRow(snapshot, compact: true)
+                        .opacity(model.presentationState.showsBattery ? 1 : 0)
+                        .offset(y: batteryOffset)
+                }
+            }
+            .lineLimit(1)
+        }
+        .padding(.horizontal, 13)
+    }
+
+    private var standardContent: some View {
+        HStack(spacing: 14) {
+            EarbudsArtworkView(size: .hero)
+                .frame(
+                    width: 54,
+                    height: 54)
+
+            VStack(alignment: .leading, spacing: 4) {
                 Text(model.snapshot?.deviceName ?? Buds.fallbackName)
                     .font(.system(
-                        size: isExpandedGeometry ? 19 : 15,
+                        size: 19,
                         weight: .semibold,
                         design: .default))
                     .lineLimit(1)
@@ -80,7 +89,7 @@ struct ConnectionHUDView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, isExpandedGeometry ? 16 : 12)
+        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
@@ -91,7 +100,7 @@ struct ConnectionHUDView: View {
                 .foregroundStyle(statusColor)
                 .symbolEffect(.pulse, value: reduceMotion ? 0 : model.connectedPulseTrigger)
             Text(eventTitle)
-                .font(.system(size: isExpandedGeometry ? 12.5 : 11.5, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .contentTransition(.opacity)
                 .animation(MotionTokens.feedback, value: model.event)
@@ -123,16 +132,16 @@ struct ConnectionHUDView: View {
         }
     }
 
-    private func batteryRow(_ snapshot: HUDSnapshot) -> some View {
-        HStack(spacing: 14) {
+    private func batteryRow(_ snapshot: HUDSnapshot, compact: Bool = false) -> some View {
+        HStack(spacing: compact ? 12 : 14) {
             ForEach(snapshot.battery.items) { item in
                 if let level = item.reading.level {
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: compact ? 1 : 3) {
                         Text(item.label)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(compact ? HierarchicalShapeStyle.secondary : .tertiary)
                         Text("\(level)%")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: compact ? 12 : 14, weight: .semibold))
                             .monospacedDigit()
                             .contentTransition(.numericText())
                     }
@@ -146,32 +155,6 @@ struct ConnectionHUDView: View {
     private func modeSummary(_ snapshot: HUDSnapshot) -> String? {
         let parts = [snapshot.noiseControlText, snapshot.equalizerText].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    private var isExpandedGeometry: Bool {
-        model.presentationState.usesExpandedGeometry
-    }
-
-    private var surfaceSize: CGSize {
-        guard isExpandedGeometry else { return HUDPanelLayout.compactSize }
-        let snapshot = model.snapshot
-        return HUDPanelLayout.expandedSize(
-            event: model.event,
-            hasBattery: snapshot?.battery.items.isEmpty == false,
-            hasMode: snapshot.map { modeSummary($0) != nil } ?? false)
-    }
-
-    private var cornerRadius: CGFloat {
-        isExpandedGeometry ? 28 : HUDPanelLayout.compactSize.height / 2
-    }
-
-    private var surfaceScale: CGFloat {
-        guard !reduceMotion else { return 1 }
-        return switch model.presentationState {
-        case .hidden: 0.95
-        case .dismissing: 0.97
-        default: 1
-        }
     }
 
     private var batteryOffset: CGFloat {
@@ -201,22 +184,7 @@ struct ConnectionHUDView: View {
         "\(model.snapshot?.deviceName ?? Buds.fallbackName)，\(eventTitle)"
     }
 
-    private var containerAnimation: Animation? {
-        guard !reduceMotion else { return nil }
-        return .spring(
-            response: HUDMotionTokens.springResponse,
-            dampingFraction: HUDMotionTokens.springDamping)
-    }
-
     private var secondaryAnimation: Animation? {
-        .easeOut(duration: reduceMotion
-            ? HUDMotionTokens.reducedTransition
-            : HUDMotionTokens.secondaryContent)
-    }
-
-    private var presentationAnimation: Animation? {
-        .easeOut(duration: reduceMotion
-            ? HUDMotionTokens.reducedTransition
-            : HUDMotionTokens.compactEnter)
+        reduceMotion ? nil : .easeOut(duration: MotionTokens.fast)
     }
 }

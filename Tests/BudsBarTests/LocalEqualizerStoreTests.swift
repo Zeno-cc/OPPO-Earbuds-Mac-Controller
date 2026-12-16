@@ -19,8 +19,8 @@ final class LibraryTestFixture {
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
     }
-    func store(fault: ((LibraryWriteStage) throws -> Void)? = nil) -> LocalEqualizerStore {
-        LocalEqualizerStore(defaults: defaults, directory: directory, fault: fault)
+    func store(fault: (@Sendable (LibraryWriteStage) throws -> Void)? = nil) -> LocalEqualizerStore {
+        LocalEqualizerStore(suiteName: suite, directory: directory, fault: fault)
     }
     func seedLegacy(id: UUID = UUID(), name: String = "旧方案") throws -> UUID {
         let record: [String: Any] = ["id": id.uuidString, "name": name, "gains": [-6,-4,-2,0,2,4,6,1,0,-1]]
@@ -230,5 +230,66 @@ final class LocalEqualizerStoreTests: XCTestCase {
         XCTAssertEqual(EQEditorDesign.discardBaseline(currentID: 99, curves: [latest]), latest)
         XCTAssertNil(EQEditorDesign.discardBaseline(currentID: original.id, curves: []))
 
+    }
+}
+
+final class LocalEQDeletionTests: XCTestCase {
+    func testBatchKeepsSameNameSurvivorAndSceneSnapshotInOneRevision() async throws {
+        let fixture = try LibraryTestFixture()
+        let store = fixture.store()
+        let first = try await store.save(.newCurve(name: "听歌"))
+        let survivor = try await store.duplicate(id: first.id)
+        let other = try await store.save(.newCurve(name: "通勤"))
+        let scene = try await SceneStore(libraryStore: store).save(
+            SceneDefinition(name: "地铁", eq: .customSnapshot(first.snapshot)))
+        let before = try await store.snapshot()
+        let plan = LocalEQDeletion(ids: [first.id, other.id], library: before.library)
+        XCTAssertTrue(plan.message.contains(scene.name))
+        try await store.delete(plan)
+        let after = try await store.reload()
+        XCTAssertEqual(after.library.revision, before.library.revision + 1)
+        XCTAssertEqual(after.library.schemes, [survivor])
+        XCTAssertEqual(after.library.scenes, [scene])
+    }
+
+    func testEmptyOrMissingIDCannotPartiallyDelete() async throws {
+        let fixture = try LibraryTestFixture()
+        let store = fixture.store()
+        let first = try await store.save(.newCurve(name: "听歌"))
+        let before = try await store.snapshot()
+        let invalidSelections: [Set<UUID>] = [[], [first.id, UUID()]]
+        for ids in invalidSelections {
+            await expectLibraryError(.notFound) {
+                try await store.delete(LocalEQDeletion(ids: ids, library: before.library))
+            }
+        }
+        let after = try await store.reload()
+        XCTAssertEqual(after, before)
+    }
+
+    func testSceneAddedAfterConfirmationInvalidatesWholeBatch() async throws {
+        let fixture = try LibraryTestFixture()
+        let store = fixture.store()
+        let first = try await store.save(.newCurve(name: "听歌"))
+        let other = try await store.duplicate(id: first.id)
+        let before = try await store.snapshot()
+        let plan = LocalEQDeletion(ids: [first.id, other.id], library: before.library)
+        let external = fixture.store()
+        _ = try await SceneStore(libraryStore: external).save(
+            SceneDefinition(name: "新引用", eq: .customSnapshot(other.snapshot)))
+        let expected = try await external.snapshot()
+        await expectLibraryError(.staleRevision) { try await store.delete(plan) }
+        let after = try await store.reload()
+        XCTAssertEqual(after, expected)
+    }
+
+    func testRemovingSaveAssociationKeepsDraftAndRestoresDeparturePrompt() {
+        var editor = EQDraftCoordinator()
+        editor.startLocal(.newCurve(name: "通勤"), alreadySaved: true)
+        let draft = editor.draft
+        XCTAssertFalse(editor.needsDepartureDecision)
+        editor.forgetLocalSave()
+        XCTAssertEqual(editor.draft, draft)
+        XCTAssertTrue(editor.needsDepartureDecision)
     }
 }

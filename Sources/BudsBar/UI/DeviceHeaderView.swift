@@ -7,11 +7,11 @@ struct DeviceHeaderView: View {
     @State private var isMoreHovered = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing12) {
-            HStack(alignment: .top, spacing: PanelDesignTokens.spacing12) {
+        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
+            HStack(spacing: PanelDesignTokens.spacing8) {
                 EarbudsArtworkView(size: .compact)
 
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 2) {
                     deviceName
                     HStack(spacing: PanelDesignTokens.spacing8) {
                         connectionStatus
@@ -41,10 +41,9 @@ struct DeviceHeaderView: View {
             Group {
                 if buds.isConnected {
                     BatteryStripView(buds: buds)
-                        .transition(.opacity)
+                        .transition(.opacity.animation(MotionTokens.feedback))
                 }
             }
-            .animation(MotionTokens.feedback, value: buds.isConnected)
         }
     }
 
@@ -83,7 +82,8 @@ struct DeviceHeaderView: View {
             Text(buds.name)
                 .font(.system(size: PanelDesignTokens.deviceNameSize, weight: .semibold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .truncationMode(.tail)
+                .help(buds.name)
             if withChevron {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
@@ -98,11 +98,12 @@ struct DeviceHeaderView: View {
                 .fill(connectionColor)
                 .frame(width: 6, height: 6)
             Text(connectionSummary)
+                .lineLimit(1)
                 .font(.caption.weight(.medium))
         }
         .foregroundStyle(connectionColor)
         .padding(.horizontal, 7)
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
         .background(connectionColor.opacity(0.12), in: .capsule)
         .contentTransition(.opacity)
         .animation(MotionTokens.feedback, value: connectionSummary)
@@ -118,10 +119,10 @@ struct DeviceHeaderView: View {
 
     private var connectionSummary: String {
         if buds.requiresDeviceSelection { return "请选择设备" }
+        if buds.isConnected && !buds.isBusy { return "已连接" }
         guard buds.isPaired else { return "未配对" }
         if buds.isBusy { return buds.isSwitchedOff ? "正在断开" : "正在连接" }
-        guard buds.isConnected else { return "未连接" }
-        return "已连接"
+        return "未连接"
     }
 
     private var moreButton: some View {
@@ -149,7 +150,7 @@ struct DeviceHeaderView: View {
                         }
                 }
         }
-        .buttonStyle(PanelPressButtonStyle())
+        .buttonStyle(PanelPressButtonStyle(showsHover: false))
         .frame(width: PanelDesignTokens.moreButtonHitSize, height: PanelDesignTokens.moreButtonHitSize)
         .contentShape(.rect)
         .onHover { isMoreHovered = $0 }
@@ -167,6 +168,7 @@ struct DeviceHeaderView: View {
 }
 
 private struct MoreOptionsView: View {
+    @AppStorage(HUDStyle.defaultsKey) private var hudStyle: HUDStyle = .automatic
     @Bindable var buds: Buds
 
     var body: some View {
@@ -231,6 +233,17 @@ private struct MoreOptionsView: View {
                 }
 
                 inspectorGroup("连接体验") {
+                    Picker("提示样式", selection: Binding(
+                        get: { hudStyle },
+                        set: { HUDStyle.current = $0 }
+                    )) {
+                        ForEach(HUDStyle.allCases, id: \.self) { style in
+                            Text(style.title).tag(style)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .controlSize(.small)
+                    .help("自动模式在刘海屏贴顶显示，在其他屏幕顶部悬浮。")
                     settingRow("连接状态浮窗", isOn: Binding(
                         get: { buds.connectHUDEnabled },
                         set: { buds.setConnectHUDEnabled($0) }))
@@ -256,13 +269,9 @@ private struct MoreOptionsView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
+                VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
                     HStack {
-                        Text("关于")
-                            .font(.system(
-                                size: PanelDesignTokens.inspectorGroupTitleSize,
-                                weight: .semibold))
-                            .foregroundStyle(.secondary.opacity(0.9))
+                        SectionHeader("关于")
                         Spacer()
                         SoftwareUpdateButton()
                     }
@@ -274,15 +283,15 @@ private struct MoreOptionsView: View {
                             .buttonStyle(.borderless)
                             .foregroundStyle(.red)
                     }
-                    .font(.callout)
+                    .font(PanelDesignTokens.bodyFont)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(PanelDesignTokens.spacing20)
+            .padding(PanelDesignTokens.contentInset)
         }
         .frame(width: PanelDesignTokens.inspectorWidth)
         .frame(maxHeight: PanelDesignTokens.inspectorMaximumHeight)
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.automatic)
         .presentationBackground(.thinMaterial)
     }
 
@@ -290,10 +299,8 @@ private struct MoreOptionsView: View {
         _ title: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
-            Text(title)
-                .font(.system(size: PanelDesignTokens.inspectorGroupTitleSize, weight: .semibold))
-                .foregroundStyle(.secondary.opacity(0.9))
+        VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
+            SectionHeader(title)
             VStack(alignment: .leading, spacing: PanelDesignTokens.inspectorRowSpacing) {
                 content()
             }
@@ -306,12 +313,12 @@ private struct MoreOptionsView: View {
         switch buds.deviceInformationFeature {
         case .ready(let information):
             LabeledContent("型号", value: information.modelIdentifier.value)
-                .font(.callout)
+                .font(PanelDesignTokens.bodyFont)
             LabeledContent("固件", value: information.firmwareVersion.value)
-                .font(.callout)
+                .font(PanelDesignTokens.bodyFont)
         case .loading:
             Label("正在读取设备信息…", systemImage: "arrow.triangle.2.circlepath")
-                .font(.callout)
+                .font(PanelDesignTokens.bodyFont)
                 .foregroundStyle(.secondary)
         case .failed(let message):
             // The refresh row already shows this query's failure, including without cache.
@@ -319,12 +326,12 @@ private struct MoreOptionsView: View {
                 EmptyView()
             } else {
                 Text(message)
-                    .font(.callout)
+                    .font(PanelDesignTokens.bodyFont)
                     .foregroundStyle(.secondary)
             }
         case .unknown:
             Text("设备信息尚未读取")
-                .font(.callout)
+                .font(PanelDesignTokens.bodyFont)
                 .foregroundStyle(.secondary)
         case .unsupported:
             EmptyView()
@@ -334,7 +341,7 @@ private struct MoreOptionsView: View {
     private func settingRow(_ title: String, isOn: Binding<Bool>) -> some View {
         HStack(spacing: PanelDesignTokens.spacing12) {
             Text(title)
-                .font(.callout)
+                .font(PanelDesignTokens.bodyFont)
             Spacer(minLength: PanelDesignTokens.spacing8)
             Toggle(title, isOn: isOn)
                 .toggleStyle(.switch)

@@ -552,7 +552,13 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(session.state.battery.enclosure?.isCharging, false)
     }
 
-    func testDeviceInformationQueryUpdatesFeatureState() {
+    @MainActor
+    private static func afterSyncInterval(_ check: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { check() }
+    }
+
+    @MainActor
+    func testDeviceInformationQueryUpdatesFeatureState() async {
         let transport = FakeTransport()
         let session = EarbudsSession(profile: .encoAir5Pro, transport: transport)
         session.open()
@@ -565,7 +571,7 @@ final class SessionTests: XCTestCase {
 
         transport.receive("aa 0d 00 00 06 81 02 06 00 00 02 01 64 02 64")
         let deviceQueryCompleted = expectation(description: "device information query completed")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        Self.afterSyncInterval {
             XCTAssertEqual(
                 transport.sent.last,
                 [0xaa, 0x07, 0x00, 0x00, 0x05, 0x01, 0x03, 0x00, 0x00])
@@ -573,7 +579,8 @@ final class SessionTests: XCTestCase {
                 "aa 27 00 00 05 81 03 20 00 00 04 31 2c 32 2c 31 35 38 2c 32 2c 32 2c 31 35 38 2c 33 2c 31 2c 30 31 2c 33 2c 32 2c 31 30 35")
             deviceQueryCompleted.fulfill()
         }
-        wait(for: [deviceQueryCompleted], timeout: 1)
+        let result = await XCTWaiter.fulfillment(of: [deviceQueryCompleted], timeout: 1)
+        XCTAssertEqual(result, .completed)
 
         XCTAssertEqual(
             session.state.deviceInformationFeature,
@@ -584,7 +591,8 @@ final class SessionTests: XCTestCase {
                     "158.158.105", source: .remoteQuery))))
     }
 
-    func testImmediateBatteryRefreshDoesNotSkipDeviceInformationInitialSync() {
+    @MainActor
+    func testImmediateBatteryRefreshDoesNotSkipDeviceInformationInitialSync() async {
         let transport = FakeTransport()
         let session = EarbudsSession(profile: .encoAir5Pro, transport: transport)
         session.open()
@@ -593,16 +601,18 @@ final class SessionTests: XCTestCase {
         transport.receive("aa 0d 00 00 06 81 02 06 00 00 02 01 64 02 64")
 
         let deviceQuerySent = expectation(description: "device information query sent")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        Self.afterSyncInterval {
             XCTAssertEqual(
                 transport.sent.last,
                 [0xaa, 0x07, 0x00, 0x00, 0x05, 0x01, 0x03, 0x00, 0x00])
             deviceQuerySent.fulfill()
         }
-        wait(for: [deviceQuerySent], timeout: 1)
+        let result = await XCTWaiter.fulfillment(of: [deviceQuerySent], timeout: 1)
+        XCTAssertEqual(result, .completed)
     }
 
-    func testMalformedDeviceInformationResponseIsVisible() {
+    @MainActor
+    func testMalformedDeviceInformationResponseIsVisible() async {
         let transport = FakeTransport()
         let session = EarbudsSession(profile: .encoAir5Pro, transport: transport)
         session.open()
@@ -610,11 +620,12 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(session.retryDeviceInformationSync())
         transport.receive("aa 0d 00 00 06 81 02 06 00 00 02 01 64 02 64")
         let malformedHandled = expectation(description: "malformed device response handled")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        Self.afterSyncInterval {
             transport.receive("aa 09 00 00 05 81 03 02 00 00 04")
             malformedHandled.fulfill()
         }
-        wait(for: [malformedHandled], timeout: 1)
+        let result = await XCTWaiter.fulfillment(of: [malformedHandled], timeout: 1)
+        XCTAssertEqual(result, .completed)
 
         XCTAssertEqual(
             session.state.deviceInformationFeature,
@@ -692,7 +703,8 @@ final class SessionTests: XCTestCase {
         XCTAssertFalse(session.set(gameMode: true))
     }
 
-    func testMalformedBatteryResponseCanBeRetried() {
+    @MainActor
+    func testMalformedBatteryResponseCanBeRetried() async {
         let transport = FakeTransport()
         let session = EarbudsSession(profile: .encoAir5Pro, transport: transport)
         session.open()
@@ -704,7 +716,7 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(session.retryBatterySync())
         let deviceQueryCompleted = expectation(description: "queued device information query completed")
         let retrySent = expectation(description: "paced battery retry sent after initial sync")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        Self.afterSyncInterval {
             XCTAssertEqual(
                 transport.sent.last,
                 [0xaa, 0x07, 0x00, 0x00, 0x05, 0x01, 0x03, 0x00, 0x00])
@@ -712,20 +724,20 @@ final class SessionTests: XCTestCase {
                 "aa 27 00 00 05 81 03 20 00 00 04 31 2c 32 2c 31 35 38 2c 32 2c 32 2c 31 35 38 2c 33 2c 31 2c 30 31 2c 33 2c 32 2c 31 30 35")
             deviceQueryCompleted.fulfill()
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            Self.afterSyncInterval {
                 XCTAssertEqual(
                     transport.sent.last,
                     [0xaa, 0x07, 0x00, 0x00, 0x0f, 0x01, 0x04, 0x00, 0x00])
                 transport.receive("aa 09 00 00 0f 81 04 02 00 00 00")
 
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                Self.afterSyncInterval {
                     XCTAssertEqual(
                         transport.sent.last,
                         [0xaa, 0x09, 0x00, 0x00, 0x0d, 0x01,
                          0x05, 0x02, 0x00, 0x01, 0x06])
                     transport.receive("aa 0b 00 00 0d 81 05 04 00 00 01 06 01")
 
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    Self.afterSyncInterval {
                         XCTAssertEqual(
                             transport.sent.last,
                             [0xaa, 0x07, 0x00, 0x00, 0x06, 0x01,
@@ -737,7 +749,8 @@ final class SessionTests: XCTestCase {
                 }
             }
         }
-        wait(for: [deviceQueryCompleted, retrySent], timeout: 2)
+        let result = await XCTWaiter.fulfillment(of: [deviceQueryCompleted, retrySent], timeout: 2)
+        XCTAssertEqual(result, .completed)
         XCTAssertEqual(session.state.batteryFeature, .ready(session.state.battery))
     }
 

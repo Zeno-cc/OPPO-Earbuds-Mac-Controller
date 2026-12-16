@@ -10,9 +10,12 @@ read_plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1"; }
 for KEY in CFBundleShortVersionString CFBundleVersion; do
     [[ "$(read_plist "$PLIST" "$KEY")" == "$(read_plist "$ROOT/Resources/Info.plist" "$KEY")" ]] || fail "$KEY mismatch"
 done
-if [[ "$(read_plist "$PLIST" CFBundleShortVersionString)" == 1.8.0 ]]; then
-    python3 "$ROOT/scripts/verify-intent-metadata.py" "$APP/Contents/Resources"
-fi
+case "$REQUIRE_UPDATER" in
+    ""|--local-release|--distribution) ;;
+    --require-updater) REQUIRE_UPDATER=--distribution ;;
+    *) fail "unknown verification mode" ;;
+esac
+python3 "$ROOT/scripts/verify-intent-metadata.py" "$APP/Contents/Resources"
 [[ "$(read_plist "$PLIST" CFBundleIdentifier)" == com.aniketbudhwani.budsbar ]] || fail "bundle ID changed"
 [[ "$(read_plist "$PLIST" LSMinimumSystemVersion)" == 26.0 ]] || fail "macOS target changed"
 [[ "$(read_plist "$PLIST" CFBundleExecutable)" == BudsBar ]] || fail "executable changed"
@@ -41,13 +44,26 @@ spec = importlib.util.spec_from_file_location("config", pathlib.Path(sys.argv[3]
 config = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(config)
 info = plistlib.loads(pathlib.Path(sys.argv[1]).read_bytes())
-release = sys.argv[2] == "--require-updater"
+release = sys.argv[2] in ("--local-release", "--distribution")
+if sys.argv[2] == "--distribution":
+    key = (pathlib.Path(sys.argv[3]) / "Resources/SparklePublicKey.txt").read_text().strip()
+    if info.get("SUPublicEDKey") != key or info.get("SUEnableAutomaticChecks") is not True:
+        raise SystemExit("Distribution requires the production updater configuration")
 if release and ("BudsBarTestFeedURL" in info or "NSAppTransportSecurity" in info):
     raise SystemExit("Release bundle contains a test network override")
 config.configure(info, "release" if release else "debug", info.get("SUPublicEDKey"),
                  info.get("BudsBarUpdateTestBuild", False))
 PY
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
-SIGNATURE=$(/usr/bin/codesign --display --verbose=4 "$APP" 2>&1)
-/usr/bin/grep -qx 'Signature=adhoc' <<< "$SIGNATURE" || fail "expected ad-hoc outer signature"
+if [[ "$REQUIRE_UPDATER" == --distribution ]]; then
+    source "$ROOT/scripts/distribution-signing.sh"
+    verify_distribution_signature "$APP"
+    /usr/bin/codesign --verify --all-architectures -R='identifier "com.aniketbudhwani.budsbar"' "$APP"
+    while IFS= read -r component; do
+        verify_distribution_signature "$component"
+    done < <(sparkle_components "$FRAMEWORK")
+else
+    SIGNATURE=$(/usr/bin/codesign --display --verbose=4 "$APP" 2>&1)
+    /usr/bin/grep -qx 'Signature=adhoc' <<< "$SIGNATURE" || fail "expected ad-hoc outer signature"
+fi
 echo "Bundle validation passed."

@@ -17,6 +17,7 @@ final class QuickFeedbackTests: XCTestCase {
         var writes: Int { sent.filter { $0.count > 5 && Array($0[4...5]) == [4, 4] }.count }
     }
 
+    @MainActor
     private final class Harness {
         let clock = TestClock()
         let transport = Transport()
@@ -38,7 +39,8 @@ final class QuickFeedbackTests: XCTestCase {
         }
     }
 
-    func testRepeatedPressKeepsOriginalConfirmedReplyAndSendsOnce() {
+    @MainActor
+    func testRepeatedPressKeepsOriginalConfirmedReplyAndSendsOnce() async {
         let h = Harness()
         XCTAssertTrue(h.buds.quickToggle())
         XCTAssertFalse(h.buds.quickToggle())
@@ -76,7 +78,8 @@ final class QuickFeedbackTests: XCTestCase {
         XCTAssertEqual(h.transport.writes, 1)
     }
 
-    func testRepeatedPressDoesNotSwallowTimeoutOrTurnLateReportIntoSuccess() {
+    @MainActor
+    func testRepeatedPressDoesNotSwallowTimeoutOrTurnLateReportIntoSuccess() async {
         let h = Harness()
         XCTAssertTrue(h.buds.quickToggle())
         h.clock.advance(by: 1.7)
@@ -89,7 +92,8 @@ final class QuickFeedbackTests: XCTestCase {
         XCTAssertEqual(h.feedback.count, 2)
     }
 
-    func testUnknownModeRepeatedPressKeepsOriginalDeadline() {
+    @MainActor
+    func testUnknownModeRepeatedPressKeepsOriginalDeadline() async {
         let h = Harness(mode: nil)
         XCTAssertTrue(h.buds.quickToggle())
         h.clock.advance(by: 1.5)
@@ -101,7 +105,8 @@ final class QuickFeedbackTests: XCTestCase {
         XCTAssertEqual(h.transport.writes, 0, "Expired intent cannot execute later")
     }
 
-    func testUnknownModeResolvesIntoOneWriteAndRealConfirmation() {
+    @MainActor
+    func testUnknownModeResolvesIntoOneWriteAndRealConfirmation() async {
         let h = Harness(mode: nil)
         XCTAssertTrue(h.buds.quickToggle())
         h.transport.report(0x20)
@@ -113,7 +118,8 @@ final class QuickFeedbackTests: XCTestCase {
         XCTAssertEqual(h.feedback.count, 3)
     }
 
-    func testPanelHandoffDropsReplyButDoesNotCancelSentWrite() {
+    @MainActor
+    func testPanelHandoffDropsReplyButDoesNotCancelSentWrite() async {
         let h = Harness()
         XCTAssertTrue(h.buds.quickToggle())
         h.buds.cancelQuickIntent()
@@ -124,7 +130,8 @@ final class QuickFeedbackTests: XCTestCase {
         XCTAssertEqual(h.feedback, [.submitted])
     }
 
-    func testUnknownModeHandoffCancelsIntentAndScheduledFailure() {
+    @MainActor
+    func testUnknownModeHandoffCancelsIntentAndScheduledFailure() async {
         let h = Harness(mode: nil)
         XCTAssertTrue(h.buds.quickToggle())
         h.buds.cancelQuickIntent()
@@ -134,7 +141,8 @@ final class QuickFeedbackTests: XCTestCase {
         XCTAssertEqual(h.feedback, [.waitingForMode])
     }
 
-    func testDisconnectReportsAcceptedOperationCancellationOnce() {
+    @MainActor
+    func testDisconnectReportsAcceptedOperationCancellationOnce() async {
         let h = Harness()
         XCTAssertTrue(h.buds.quickToggle())
         h.transport.close()
@@ -143,7 +151,8 @@ final class QuickFeedbackTests: XCTestCase {
         XCTAssertEqual(h.feedback.count, 2)
     }
 
-    func testMenuSuccessStaysQuietAndFailureStillAppears() {
+    @MainActor
+    func testMenuSuccessStaysQuietAndFailureStillAppears() async {
         let h = Harness()
         XCTAssertTrue(h.buds.quickToggleFromMenu())
         h.transport.report(2)
@@ -155,7 +164,8 @@ final class QuickFeedbackTests: XCTestCase {
         if case .failed = h.feedback.first {} else { XCTFail("Menu failure must be visible") }
     }
 
-    func testHUDPendingHasNoReadingTimeoutAndOldTimerCannotHideNewPending() {
+    @MainActor
+    func testHUDPendingHasNoReadingTimeoutAndOldTimerCannotHideNewPending() async {
         var work: [DispatchWorkItem] = []
         let hud = QuickActionHUDController { _, item in work.append(item) }
         defer { hud.dismissImmediately() }

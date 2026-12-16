@@ -1,8 +1,8 @@
 import Foundation
 
-public enum ControlFeature: Hashable { case noise, equalizer, gameMode }
+public enum ControlFeature: Hashable, Sendable { case noise, equalizer, gameMode }
 
-public enum OperationTarget: Equatable {
+public enum OperationTarget: Equatable, Sendable {
     case noise(NoiseMode, ANCLevel?)
     case equalizer(EQPreset)
     case customEqualizer(CustomEqualizer)
@@ -10,7 +10,7 @@ public enum OperationTarget: Equatable {
     case gameMode(Bool)
 }
 
-public enum OperationPhase: Equatable {
+public enum OperationPhase: Equatable, Sendable {
     case queued, sent, confirmed, differentState, timedOut, sendFailed, cancelled
 
     public var isPending: Bool { self == .queued || self == .sent }
@@ -26,7 +26,7 @@ public enum OperationPhase: Equatable {
     }
 }
 
-public struct FeatureOperation: Equatable {
+public struct FeatureOperation: Equatable, Sendable {
     public var requestID: UUID? = nil
     public var queuedCommandID: UInt64? = nil
     public let id: UInt64
@@ -37,9 +37,9 @@ public struct FeatureOperation: Equatable {
     public var deadline: TimeInterval?
 }
 
-public enum ObservationSource: Equatable { case report, readback }
+public enum ObservationSource: Equatable, Sendable { case report, readback }
 
-public enum FeatureObservationValue: Equatable {
+public enum FeatureObservationValue: Equatable, Sendable {
     case noise(NoiseMode, ANCLevel?)
     case equalizer(EQPreset)
     case customEqualizers([CustomEqualizer])
@@ -47,7 +47,7 @@ public enum FeatureObservationValue: Equatable {
     case gameMode(Bool)
 }
 
-public struct FeatureObservation: Equatable {
+public struct FeatureObservation: Equatable, Sendable {
     public let value: FeatureObservationValue
     public let source: ObservationSource
     public let sessionID: UUID
@@ -55,7 +55,7 @@ public struct FeatureObservation: Equatable {
     public let observedAt: TimeInterval
 }
 
-public struct SessionObservation {
+public struct SessionObservation: Sendable {
     public let sessionID: UUID
     public let connectionState: SessionState
     public let intent: ConnectionIntent

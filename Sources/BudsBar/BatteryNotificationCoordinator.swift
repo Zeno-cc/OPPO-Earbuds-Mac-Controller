@@ -14,7 +14,7 @@ final class BatteryNotificationCoordinator {
         suppliedCenter = center
     }
 
-    func requestAuthorization(completion: @escaping (Bool, Error?) -> Void) {
+    func requestAuthorization(completion: @escaping @Sendable (Bool, Error?) -> Void) {
         center.requestAuthorization(options: [.alert, .sound], completionHandler: completion)
     }
 

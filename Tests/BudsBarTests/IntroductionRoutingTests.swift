@@ -12,26 +12,29 @@ import BudsCore
         func send(_ bytes: [UInt8]) -> Bool { false }
     }
 
-    @Test(arguments: ["1.6", "1.7"])
+    @Test(arguments: ["", "1.6", "1.6.0", "1.7", "1.8"])
     func firstEntryOwnsIntroductionNextEntryCanOpenControls(previousVersion: String) throws {
         let suite = "IntroductionRouting.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
-        settings.markWhatsNewSeen(version: previousVersion)
+        if !previousVersion.isEmpty { settings.markWhatsNewSeen(version: previousVersion) }
         let session = EarbudsSession(profile: .encoAir5Pro, transport: Transport())
         let buds = Buds(session: session, now: { 0 }, scheduleTimeout: { _,_ in }, settings: settings)
+        #expect(!buds.panelWillOpen())
         var introductions = 0
         var feedbackDismissals = 0
         buds.onWhatsNewRequested = { introductions += 1 }
         buds.onQuickActionFeedbackDismissed = { feedbackDismissals += 1 }
         #expect(buds.panelWillOpen())
         #expect(introductions == 1)
-        #expect(WhatsNewView.version == "1.8")
-        #expect(settings.hasSeenWhatsNew(version: "1.8"))
+        #expect(WhatsNewView.version == "1.7.0")
+        #expect(settings.hasSeenWhatsNew(version: "1.7.0"))
         #expect(!buds.panelWillOpen())
         #expect(introductions == 1)
         #expect(feedbackDismissals == 2)
+        let restored = AppSettings(defaults: defaults)
+        #expect(!WhatsNewPresentationPolicy.requestIfNeeded(version: WhatsNewView.version, settings: restored))
         buds.showWhatsNew()
         #expect(introductions == 2, "Manual introduction remains available after first entry")
     }

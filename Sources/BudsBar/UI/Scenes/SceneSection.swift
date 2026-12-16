@@ -3,60 +3,43 @@ import AppKit
 import SwiftUI
 
 struct SceneStatusRow: View {
-    let state: SceneExecutionState?
-    let idleMessage: String
+    let state: SceneExecutionState
     let cancel: () -> Void
     let retry: () -> Void
-    let announcementSource: String?
     @State private var showsDetails = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(state: SceneExecutionState?, idleMessage: String, cancel: @escaping () -> Void,
-         retry: @escaping () -> Void, announcementSource: String? = nil) {
-        self.state = state
-        self.idleMessage = idleMessage
-        self.cancel = cancel
-        self.retry = retry
-        self.announcementSource = announcementSource
-    }
-
     var body: some View {
         HStack(spacing: 8) {
-            Text(state.map(ScenePresentation.status) ?? idleMessage)
+            Text(ScenePresentation.status(state))
                 .font(.caption)
-                .foregroundStyle(state?.failure == nil ? Color.secondary : Color.orange)
+                .foregroundStyle(state.failure == nil ? Color.secondary : Color.orange)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(state.map(ScenePresentation.status) ?? idleMessage)
-            if let state {
-                if !state.phase.isTerminal {
-                    Button("取消", action: cancel).buttonStyle(.borderless)
-                } else if state.phase != .completed {
-                    Button("重试", action: retry).buttonStyle(.borderless)
+                .accessibilityLabel(ScenePresentation.status(state))
+            if !state.phase.isTerminal {
+                Button("取消", action: cancel).buttonStyle(.borderless)
+            } else if state.phase != .completed {
+                Button("重试", action: retry).buttonStyle(.borderless)
+            }
+            Button { showsDetails.toggle() } label: {
+                Image(systemName: "info.circle")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("场景执行详情")
+            .popover(isPresented: $showsDetails) {
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionHeader(ScenePresentation.status(state))
+                    Text(ScenePresentation.detail(state))
+                        .font(PanelDesignTokens.bodyFont)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                 }
-                Button { showsDetails.toggle() } label: {
-                    Image(systemName: "info.circle")
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("场景执行详情")
-                .popover(isPresented: $showsDetails) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(ScenePresentation.status(state)).font(.callout.weight(.medium))
-                        Text(ScenePresentation.detail(state)).font(.caption).textSelection(.enabled)
-                    }
-                    .padding(16).frame(width: 300, alignment: .leading)
-                }
+                .padding(PanelDesignTokens.contentInset).frame(width: 300, alignment: .leading)
             }
         }
         .frame(height: 42)
-        .animation(MotionTokens.state(reduceMotion: reduceMotion), value: state?.phase)
-        .onChange(of: state) { previous, current in
-            guard ScenePresentation.shouldAnnounce(previous: previous, current: current, source: announcementSource),
-                  let state = current else { return }
-            NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
-                userInfo: [.announcement: ScenePresentation.status(state),
-                           .priority: NSAccessibilityPriorityLevel.medium.rawValue])
-        }
+        .animation(MotionTokens.state(reduceMotion: reduceMotion), value: state.phase)
     }
 }
 
@@ -72,43 +55,58 @@ struct SceneSection: View {
                 Button(action: manage) { Label("创建场景", systemImage: "plus.circle") }
                     .buttonStyle(.borderless)
             } else if buds.supportsCustomEqualizer {
-                HStack(spacing: 8) {
-                    ForEach(ScenePresentation.favorites(coordinator.scenes)) { scene in
-                        Button { select(scene) } label: {
-                            Text(scene.name).font(.caption.weight(.medium)).lineLimit(1)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(coordinator.match(scene) == .matching ? .accentColor : .secondary)
-                        .disabled(coordinator.isRunning || buds.isDeviceWriteBusy)
-                        .accessibilityLabel("\(scene.name)，\(ScenePresentation.summary(scene))")
-                        .help(help(scene))
+                HStack {
+                    Menu("选择场景") {
+                        let favorites = ScenePresentation.favorites(coordinator.scenes)
+                        let others = ScenePresentation.overflow(coordinator.scenes)
+                        sceneItems(favorites)
+                        if !favorites.isEmpty && !others.isEmpty { Divider() }
+                        sceneItems(others)
                     }
-                    if !ScenePresentation.overflow(coordinator.scenes).isEmpty {
-                        Menu {
-                            ForEach(ScenePresentation.overflow(coordinator.scenes)) { scene in
-                                Button(scene.name) { select(scene) }
-                                    .disabled(coordinator.isRunning || buds.isDeviceWriteBusy)
-                            }
-                        } label: { Image(systemName: "ellipsis") }
-                        .menuStyle(.borderlessButton)
-                        .fixedSize()
-                        .accessibilityLabel("更多场景")
-                    }
-                    Button(action: manage) { Image(systemName: "slider.horizontal.3") }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .disabled(coordinator.isRunning || buds.isDeviceWriteBusy)
+
+                    Spacer()
+                    Button("管理", action: manage)
                         .buttonStyle(.borderless)
                         .accessibilityLabel("管理场景")
+                        .help("管理场景")
                 }
-                SceneStatusRow(state: coordinator.status,
-                    idleMessage: buds.isControlChannelOpen ? "选择场景，逐项确认" : "离线 · 可管理场景",
-                    cancel: coordinator.cancel, retry: retry, announcementSource: "panel")
+                .frame(minHeight: 26)
             } else {
                 Button(action: manage) { Label("管理 Mac 场景", systemImage: "slider.horizontal.3") }
                     .buttonStyle(.borderless)
                     .help("连接 Air5 Pro 后可应用；其他型号保留原有控制")
             }
+            if let state = coordinator.status {
+                SceneStatusRow(state: state, cancel: coordinator.cancel, retry: retry)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: coordinator.status) { previous, current in
+            guard ScenePresentation.shouldAnnounce(previous: previous, current: current, source: "panel"),
+                  let state = current else { return }
+            NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
+                userInfo: [.announcement: ScenePresentation.status(state),
+                           .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
+    }
+
+    private func sceneItems(_ scenes: [SceneDefinition]) -> some View {
+        ForEach(scenes) { scene in
+            Button {
+                select(scene)
+            } label: {
+                if coordinator.match(scene) == .matching {
+                    Label(scene.name, systemImage: "checkmark")
+                } else {
+                    Text(scene.name)
+                }
+            }
+            .accessibilityLabel("\(scene.name)，\(ScenePresentation.summary(scene))")
+            .help(help(scene))
+        }
     }
 
     private func select(_ scene: SceneDefinition) {

@@ -2,7 +2,7 @@ import Foundation
 
 public typealias EarbudsBatteryState = BatteryState
 
-public struct EarbudsPlacementState: Equatable {
+public struct EarbudsPlacementState: Equatable, Sendable {
     public var left: BudsProtocol.BudPlacement?
     public var right: BudsProtocol.BudPlacement?
 
@@ -24,7 +24,7 @@ public struct EarbudsPlacementState: Equatable {
     }
 }
 
-public struct EarbudsState: Equatable {
+public struct EarbudsState: Equatable, Sendable {
     public var battery = EarbudsBatteryState()
     public var batteryFeature: FeatureState<BatteryState> = .unknown
     public var batteryObservations: [BudsProtocol.BatterySlot: BatterySlotObservation] = [:]
@@ -127,9 +127,7 @@ public final class EarbudsSession {
     public init(profile: BudsProtocol.Profile, transport: any ControlTransport,
                 initialState: EarbudsState = EarbudsState(),
                 now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-                scheduler: @escaping CommandQueue.Scheduler = { delay, action in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action)
-                }) {
+                scheduler: @escaping CommandQueue.Scheduler = CommandQueue.scheduleOnMain) {
         self.profile = profile
         self.transport = transport
         self.schedule = scheduler

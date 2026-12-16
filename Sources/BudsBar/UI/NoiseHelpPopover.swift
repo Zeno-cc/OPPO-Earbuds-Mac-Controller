@@ -12,27 +12,29 @@ struct NoiseHelpPopover: View {
                 .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
+        .help("降噪说明")
         .accessibilityLabel("降噪说明")
         .popover(isPresented: $isPresented, arrowEdge: .trailing) {
-            VStack(alignment: .leading, spacing: PanelDesignTokens.spacing12) {
-                Text("降噪说明")
-                    .font(.headline)
+            VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
+                SectionHeader("降噪说明")
 
                 helpItem("降噪", detail: "降低环境噪声。")
                 helpItem("通透", detail: "让周围声音自然进入。")
                 helpItem("关闭", detail: "关闭主动降噪与通透模式。")
             }
-            .padding(PanelDesignTokens.spacing16)
+            .padding(PanelDesignTokens.contentInset)
             .frame(width: 260)
         }
     }
 
     private func helpItem(_ title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .firstTextBaseline, spacing: PanelDesignTokens.spacing8) {
             Text(title)
-                .font(.callout.weight(.medium))
+                .font(PanelDesignTokens.bodyFont.weight(.medium))
+                .fixedSize()
             Text(detail)
-                .font(.caption)
+                .font(PanelDesignTokens.bodyFont)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

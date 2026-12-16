@@ -3,6 +3,7 @@ import XCTest
 import BudsCore
 
 final class ConnectionHUDValidityTests: XCTestCase {
+    @MainActor
     private final class Harness {
         let panel = ConnectionHUDPanelController()
         var busy = false
@@ -38,13 +39,16 @@ final class ConnectionHUDValidityTests: XCTestCase {
         }
     }
 
-    private func allowScheduledWork(after delay: TimeInterval) {
+    @MainActor
+    private func allowScheduledWork(after delay: TimeInterval) async {
         let elapsed = expectation(description: "Scheduled HUD work has reached its deadline")
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { elapsed.fulfill() }
-        wait(for: [elapsed], timeout: delay + 2)
+        let result = await XCTWaiter.fulfillment(of: [elapsed], timeout: delay + 2)
+        XCTAssertEqual(result, .completed)
     }
 
-    func testReleasedSlotDoesNotPresentBeforeProcessingDeliberateDisconnect() {
+    @MainActor
+    func testReleasedSlotDoesNotPresentBeforeProcessingDeliberateDisconnect() async {
         let h = Harness()
         defer { h.close() }
         h.busy = true
@@ -57,25 +61,27 @@ final class ConnectionHUDValidityTests: XCTestCase {
         XCTAssertEqual(h.snapshotRequests, 0, "An obsolete event must not even request a snapshot")
     }
 
-    func testReadinessWaitIsCancelledByDeliberateDisconnect() {
+    @MainActor
+    func testReadinessWaitIsCancelledByDeliberateDisconnect() async {
         let h = Harness()
         defer { h.close() }
         h.details = false
         h.observe(false)
         h.observe(true)
         h.observe(false, deliberate: true)
-        allowScheduledWork(after: 1.1)
+        await allowScheduledWork(after: 1.1)
         XCTAssertNil(h.panel.visibleEvent)
     }
 
-    func testReadinessCompletionRespectsBusySlotAndValidEventSurvives() {
+    @MainActor
+    func testReadinessCompletionRespectsBusySlotAndValidEventSurvives() async {
         let h = Harness()
         defer { h.close() }
         h.details = false
         h.observe(false)
         h.observe(true)
         h.busy = true
-        allowScheduledWork(after: 1.1)
+        await allowScheduledWork(after: 1.1)
         XCTAssertNil(h.panel.visibleEvent)
         h.details = true
         h.busy = false
@@ -83,31 +89,34 @@ final class ConnectionHUDValidityTests: XCTestCase {
         XCTAssertEqual(h.panel.visibleEvent, .connected)
     }
 
-    func testReadinessCompletionRechecksPreferenceWithoutAnotherObservation() {
+    @MainActor
+    func testReadinessCompletionRechecksPreferenceWithoutAnotherObservation() async {
         let h = Harness()
         defer { h.close() }
         h.details = false
         h.observe(false)
         h.observe(true)
         h.enabled = false
-        allowScheduledWork(after: 1.1)
+        await allowScheduledWork(after: 1.1)
         XCTAssertNil(h.panel.visibleEvent)
         h.enabled = true
         h.coordinator.retryDeferredPresentation()
         XCTAssertNil(h.panel.visibleEvent, "Discarded events must not replay when enabled")
     }
 
-    func testValidReadinessTimeoutStillPresentsWithoutDetails() {
+    @MainActor
+    func testValidReadinessTimeoutStillPresentsWithoutDetails() async {
         let h = Harness()
         defer { h.close() }
         h.details = false
         h.observe(false)
         h.observe(true)
-        allowScheduledWork(after: 1.1)
+        await allowScheduledWork(after: 1.1)
         XCTAssertEqual(h.panel.visibleEvent, .connected)
     }
 
-    func testDetailsArrivalPresentsValidWaitingEvent() {
+    @MainActor
+    func testDetailsArrivalPresentsValidWaitingEvent() async {
         let h = Harness()
         defer { h.close() }
         h.details = false
@@ -119,19 +128,21 @@ final class ConnectionHUDValidityTests: XCTestCase {
         XCTAssertEqual(h.panel.visibleEvent, .connected)
     }
 
-    func testReconnectRemovesDisconnectCardEvenWhenReconnectNotificationIsDisabled() {
+    @MainActor
+    func testReconnectRemovesDisconnectCardEvenWhenReconnectNotificationIsDisabled() async {
         let h = Harness()
         defer { h.close() }
         h.observe(true)
         h.observe(false)
-        allowScheduledWork(after: 0.75)
+        await allowScheduledWork(after: 0.75)
         XCTAssertEqual(h.panel.visibleEvent, .unexpectedDisconnected)
         h.reconnectEnabled = false
         h.observe(true)
         XCTAssertNil(h.panel.visibleEvent)
     }
 
-    func testDisconnectImmediatelyInvalidatesConnectedCardBeforeDebounce() {
+    @MainActor
+    func testDisconnectImmediatelyInvalidatesConnectedCardBeforeDebounce() async {
         let h = Harness()
         defer { h.close() }
         h.observe(false)
@@ -141,7 +152,8 @@ final class ConnectionHUDValidityTests: XCTestCase {
         XCTAssertNil(h.panel.visibleEvent)
     }
 
-    func testPreferenceDiscardsSlotWaitAndVisibleCard() {
+    @MainActor
+    func testPreferenceDiscardsSlotWaitAndVisibleCard() async {
         let h = Harness()
         defer { h.close() }
         h.busy = true
@@ -161,7 +173,8 @@ final class ConnectionHUDValidityTests: XCTestCase {
         XCTAssertNil(h.panel.visibleEvent)
     }
 
-    func testIdentitySwitchDiscardsSlotWaitAndResetsDeduplication() {
+    @MainActor
+    func testIdentitySwitchDiscardsSlotWaitAndResetsDeduplication() async {
         let h = Harness()
         defer { h.close() }
         h.busy = true
@@ -178,22 +191,24 @@ final class ConnectionHUDValidityTests: XCTestCase {
         XCTAssertNil(h.panel.visibleEvent, "Connected identity changes establish a silent baseline")
     }
 
-    func testIdentitySwitchCancelsReadinessAndPendingDisconnect() {
+    @MainActor
+    func testIdentitySwitchCancelsReadinessAndPendingDisconnect() async {
         let h = Harness()
         defer { h.close() }
         h.details = false
         h.observe(false, identity: "A")
         h.observe(true, identity: "A")
         h.observe(true, identity: "B")
-        allowScheduledWork(after: 1.1)
+        await allowScheduledWork(after: 1.1)
         XCTAssertNil(h.panel.visibleEvent)
         h.observe(false, identity: "B")
         h.observe(false, identity: "C")
-        allowScheduledWork(after: 0.75)
+        await allowScheduledWork(after: 0.75)
         XCTAssertNil(h.panel.visibleEvent)
     }
 
-    func testRebaselineClearsWaitingAndVisiblePresentation() {
+    @MainActor
+    func testRebaselineClearsWaitingAndVisiblePresentation() async {
         let h = Harness()
         defer { h.close() }
         h.busy = true

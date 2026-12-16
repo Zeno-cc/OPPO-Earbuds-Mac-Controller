@@ -1,24 +1,24 @@
 import Foundation
 
-public enum SceneNoiseTarget: Codable, Equatable {
+public enum SceneNoiseTarget: Codable, Equatable, Sendable {
     case keep
     case mode(NoiseMode)
     case ancLevel(ANCLevel)
 }
 
-public enum SceneEQTarget: Codable, Equatable {
+public enum SceneEQTarget: Codable, Equatable, Sendable {
     case keep
     case preset(EQPreset)
     case customSnapshot(SceneEQSnapshot)
 }
 
-public enum SceneGameModeTarget: Codable, Equatable {
+public enum SceneGameModeTarget: Codable, Equatable, Sendable {
     case keep
     case enabled(Bool)
 }
 
 /// Immutable content, never an earbud slot, selected flag or device address.
-public struct SceneEQSnapshot: Codable, Equatable {
+public struct SceneEQSnapshot: Codable, Equatable, Sendable {
     public let sourceSchemeID: UUID?
     public let sourceRevision: Int?
     public let name: String
@@ -44,7 +44,7 @@ public struct SceneEQSnapshot: Codable, Equatable {
 }
 
 /// User targets only. Running state and current matching are derived at runtime.
-public struct SceneDefinition: Codable, Equatable, Identifiable {
+public struct SceneDefinition: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public var name: String
     public var icon: String

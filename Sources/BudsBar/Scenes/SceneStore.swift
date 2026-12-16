@@ -2,7 +2,7 @@ import BudsCore
 import Foundation
 
 /// Narrow access to the same library owner, with no independent file/cache writer.
-final class SceneStore {
+final class SceneStore: Sendable {
     let libraryStore: LocalEqualizerStore
     init(libraryStore: LocalEqualizerStore = LocalEqualizerStore()) { self.libraryStore = libraryStore }
 

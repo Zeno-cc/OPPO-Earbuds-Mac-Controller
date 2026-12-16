@@ -18,6 +18,8 @@ final class AudioRouteWindowPreviewTests: XCTestCase {
         }
         XCTAssertEqual(handle.receipt.input.phase, .waiting)
         try draw("audio-waiting-dark", coordinator: f.coordinator, scheme: .dark)
+        try draw("audio-waiting-small-light", coordinator: f.coordinator,
+                 size: AudioRoutePanelController.minimumContentSize)
         f.clock.advance(by: 3)
         for _ in 0..<200 where !handle.receipt.phase.isTerminal {
             try await Task.sleep(nanoseconds: 1_000_000)

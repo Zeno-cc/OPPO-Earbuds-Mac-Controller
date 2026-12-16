@@ -14,21 +14,25 @@ struct HotKeyRecorderRow: View {
     @State private var note: String?
 
     var body: some View {
-        HStack(spacing: PanelDesignTokens.spacing12) {
+        HStack(spacing: PanelDesignTokens.spacing8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("切换降噪 / 通透")
-                    .font(.callout)
+                    .font(PanelDesignTokens.bodyFont)
                 Text(note ?? detail)
-                    .font(.caption)
+                    .font(PanelDesignTokens.captionFont)
+                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(note == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
             }
             Spacer(minLength: PanelDesignTokens.spacing8)
             Button(action: toggleRecording) {
                 Text(isRecording ? "按下组合键…" : (buds.quickNoiseHotKey?.displayText ?? "未设置"))
+                    .monospacedDigit()
                     .frame(minWidth: 54)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .fixedSize()
+            .accessibilityHint(isRecording ? "按 Esc 取消，按 Delete 清除" : "按下以录制快捷键")
             .help(isRecording ? "按 Esc 取消，按 Delete 清除" : "点击后按下新的组合键")
 
             if buds.quickNoiseHotKey != nil, !isRecording {
@@ -37,6 +41,7 @@ struct HotKeyRecorderRow: View {
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
+                .accessibilityLabel("清除快捷键")
                 .help("清除快捷键")
             }
         }

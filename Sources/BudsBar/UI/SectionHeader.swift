@@ -9,8 +9,8 @@ struct SectionHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: PanelDesignTokens.sectionTitleSize, weight: .semibold))
-            .foregroundStyle(.primary.opacity(0.86))
+            .font(PanelDesignTokens.sectionTitleFont)
+            .foregroundStyle(.primary)
             .accessibilityAddTraits(.isHeader)
     }
 }

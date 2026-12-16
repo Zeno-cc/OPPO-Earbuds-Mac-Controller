@@ -1,6 +1,6 @@
 import Foundation
 
-public enum SceneRunPhase: Equatable {
+public enum SceneRunPhase: Equatable, Sendable {
     case idle, preflight, running(Int), completed, partial, failed, cancelled
     public var isTerminal: Bool {
         switch self {
@@ -10,11 +10,11 @@ public enum SceneRunPhase: Equatable {
     }
 }
 
-public enum SceneStepPhase: Equatable {
+public enum SceneStepPhase: Equatable, Sendable {
     case planned, unchanged, queued, sent, confirmed, unconfirmed, failed, skipped
 }
 
-public enum SceneFailure: String, Equatable {
+public enum SceneFailure: String, Equatable, Sendable {
     case invalidScene = "STORAGE_INVALID"
     case deviceNotReady = "DEVICE_NOT_READY"
     case unsupported = "UNSUPPORTED"
@@ -27,7 +27,7 @@ public enum SceneFailure: String, Equatable {
     case cancelledAfterSend = "CANCELLED_AFTER_SEND"
 }
 
-public struct SceneStepExecution: Equatable {
+public struct SceneStepExecution: Equatable, Sendable {
     public let action: SceneAction
     public var phase: SceneStepPhase
     public var wasSent = false
@@ -36,7 +36,7 @@ public struct SceneStepExecution: Equatable {
 }
 
 /// Pure, one-way state transitions. Transport receipts are mapped by the coordinator.
-public struct SceneExecutionState: Equatable {
+public struct SceneExecutionState: Equatable, Sendable {
     public let requestID: UUID
     public let sceneID: UUID
     public let sceneRevision: Int

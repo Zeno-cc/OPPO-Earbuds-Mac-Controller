@@ -2,11 +2,11 @@
 # Recheck one locally prepared release with the production Keychain identity.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-VERSION=${1:?Usage: bash scripts/verify-release.sh 1.7.0|1.8.0 [asset-directory]}
-DIR=${2:-"$ROOT/dist/v$VERSION"}
+VERSION=${1:?Usage: bash scripts/verify-release.sh 1.7.0 [asset-directory]}
+DIR=${2:-"$ROOT/dist/unified/v$VERSION"}
 case "$VERSION" in
-    1.7.0|1.8.0) ;;
-    *) echo 'Supported release versions: 1.7.0 and 1.8.0' >&2; exit 2 ;;
+    1.7.0) ;;
+    *) echo 'Supported release version: 1.7.0' >&2; exit 2 ;;
 esac
 for FIELD in CFBundleVersion CFBundleShortVersionString; do
     [[ "$(/usr/libexec/PlistBuddy -c "Print :$FIELD" "$ROOT/Resources/Info.plist")" == "$VERSION" ]] || {
@@ -46,6 +46,8 @@ if enclosure.get('length') != str(Path(archive).stat().st_size):
     raise SystemExit('Appcast archive length mismatch')
 if (item.findtext(namespace + 'version') or enclosure.get(namespace + 'version')) != version:
     raise SystemExit('Appcast version mismatch')
+if (item.findtext(namespace + 'shortVersionString') or enclosure.get(namespace + 'shortVersionString')) != version:
+    raise SystemExit('Appcast short version mismatch')
 signature = enclosure.get(namespace + 'edSignature')
 if not signature:
     raise SystemExit('Missing archive signature')
@@ -69,11 +71,11 @@ ZIP_STAGE=$(/usr/bin/mktemp -d)
 MOUNT=""
 trap 'if [[ -n "$MOUNT" ]]; then /usr/bin/hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; rm -rf "$MOUNT"; fi; rm -rf "$ZIP_STAGE"' EXIT
 /usr/bin/ditto -x -k "$ZIP" "$ZIP_STAGE"
-# The shared bundle verifier enforces real v1.8 App Intents metadata as well as updater/signature identity.
-bash "$ROOT/scripts/verify-app-bundle.sh" "$ZIP_STAGE/OPPO Earbuds Mac Controller.app" --require-updater
+# The shared bundle verifier enforces real App Intents metadata as well as updater/signature identity.
+bash "$ROOT/scripts/verify-app-bundle.sh" "$ZIP_STAGE/OPPO Earbuds Mac Controller.app" --distribution
 MOUNT=$(/usr/bin/mktemp -d)
 /usr/bin/hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DMG" >/dev/null
-bash "$ROOT/scripts/verify-app-bundle.sh" "$MOUNT/OPPO Earbuds Mac Controller.app" --require-updater
+bash "$ROOT/scripts/verify-app-bundle.sh" "$MOUNT/OPPO Earbuds Mac Controller.app" --distribution
 DMG_PLIST="$MOUNT/OPPO Earbuds Mac Controller.app/Contents/Info.plist"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$DMG_PLIST")" == "$KEY" ]] || {
     echo 'DMG public key does not match the signed ZIP and production identity' >&2; exit 1;

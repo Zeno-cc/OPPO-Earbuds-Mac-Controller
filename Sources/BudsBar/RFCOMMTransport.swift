@@ -3,16 +3,44 @@ import Foundation
 import IOBluetooth
 
 final class RFCOMMTransport: NSObject, ControlTransport {
+    // ControlTransport also supports synchronous test transports. Enforce the
+    // SDK adapter's main-queue contract at each synchronous entry point.
+    private let driver: RFCOMMDriver
+    private var handler: ((ControlTransportEvent) -> Void)?
     var eventHandler: ((ControlTransportEvent) -> Void)? {
-        get { lifecycle.eventHandler }
-        set { lifecycle.eventHandler = newValue }
+        get {
+            MainActor.preconditionIsolated()
+            return handler
+        }
+        set {
+            MainActor.preconditionIsolated()
+            handler = newValue
+        }
     }
-    var isOpen: Bool { lifecycle.isOpen }
+    var isOpen: Bool { MainActor.assumeIsolated { [driver] in driver.isOpen } }
 
+    @MainActor
+    init(device: IOBluetoothDevice, tracing: Bool) {
+        driver = RFCOMMDriver(device: device, tracing: tracing)
+        super.init()
+        driver.lifecycle.eventHandler = { [weak self] event in self?.eventHandler?(event) }
+    }
+
+    func open() { MainActor.assumeIsolated { [driver] in driver.open() } }
+    func close() { MainActor.assumeIsolated { [driver] in driver.close() } }
+    @discardableResult
+    func send(_ packet: [UInt8]) -> Bool {
+        MainActor.assumeIsolated { [driver] in driver.send(packet) }
+    }
+}
+
+@MainActor
+private final class RFCOMMDriver {
+    var isOpen: Bool { lifecycle.isOpen }
     private let device: IOBluetoothDevice
     private let tracing: Bool
     private let rawTracing: Bool
-    private let lifecycle = RFCOMMLifecycle<IOBluetoothRFCOMMChannel>()
+    let lifecycle = RFCOMMLifecycle<IOBluetoothRFCOMMChannel>()
     private var channelDelegate: ChannelDelegate?
 
     init(device: IOBluetoothDevice, tracing: Bool) {
@@ -24,14 +52,20 @@ final class RFCOMMTransport: NSObject, ControlTransport {
     func open() {
         guard let generation = lifecycle.beginOpen() else { return }
 
-        DispatchQueue.global(qos: .userInitiated).async {
-            self.device.performSDPQuery(nil)
+        DispatchQueue.global(qos: .userInitiated).async { [address = device.addressString] in
+            guard let address, let device = IOBluetoothDevice(addressString: address) else {
+                DispatchQueue.main.async {
+                    self.lifecycle.discoveryFailed("未找到耳机控制服务", generation: generation)
+                }
+                return
+            }
+            device.performSDPQuery(nil)
             let uuid = IOBluetoothSDPUUID(
                 bytes: BluetoothDeviceDiscovery.controlServiceUUID,
                 length: BluetoothDeviceDiscovery.controlServiceUUID.count)
             var record: IOBluetoothSDPServiceRecord?
             for _ in 0..<40 {
-                record = self.device.getServiceRecord(for: uuid)
+                record = device.getServiceRecord(for: uuid)
                 if record != nil { break }
                 Thread.sleep(forTimeInterval: 0.05)
             }
@@ -50,7 +84,7 @@ final class RFCOMMTransport: NSObject, ControlTransport {
                 return
             }
 
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [channelID] in
                 guard self.lifecycle.acceptsDiscovery(generation) else { return }
                 let delegate = ChannelDelegate(owner: self, generation: generation)
                 self.channelDelegate = delegate
@@ -91,25 +125,32 @@ final class RFCOMMTransport: NSObject, ControlTransport {
     // An SDK channel object may be reused. Each delegate retains the opening's token,
     // so queued callbacks cannot inherit a newer connection's generation.
     private final class ChannelDelegate: NSObject, IOBluetoothRFCOMMChannelDelegate {
-        private weak var owner: RFCOMMTransport?
+        private weak var owner: RFCOMMDriver?
         private let generation: Int
 
-        init(owner: RFCOMMTransport, generation: Int) {
+        init(owner: RFCOMMDriver, generation: Int) {
             self.owner = owner
             self.generation = generation
         }
 
-        private func deliver(_ callback: @escaping (RFCOMMTransport) -> Void) {
+        private func deliver(_ channel: IOBluetoothRFCOMMChannel,
+                             _ callback: @escaping @MainActor @Sendable (RFCOMMDriver, IOBluetoothRFCOMMChannel) -> Void) {
+            // Only the identity crosses queues. The active opening owns the SDK object.
+            let identity = ObjectIdentifier(channel)
             DispatchQueue.main.async { [weak owner, generation] in
                 guard let owner else { return }
-                owner.lifecycle.deliver(generation: generation) { callback(owner) }
+                owner.lifecycle.deliver(generation: generation) {
+                    guard let active = owner.lifecycle.channel,
+                          ObjectIdentifier(active) == identity else { return }
+                    callback(owner, active)
+                }
             }
         }
 
         func rfcommChannelOpenComplete(_ channel: IOBluetoothRFCOMMChannel!, status error: IOReturn) {
             guard let channel else { return }
             // Enqueue even callbacks during openRFCOMMChannelAsync, so attach runs first.
-            deliver { owner in
+            deliver(channel) { owner, channel in
                 owner.lifecycle.opened(channel, error: error == kIOReturnSuccess
                     ? nil : "打开控制通道失败（IOReturn \(error)）")
             }
@@ -122,7 +163,7 @@ final class RFCOMMTransport: NSObject, ControlTransport {
             // Consume the SDK data pointer inside the callback, before dispatch.
             let chunk = Array(UnsafeBufferPointer(
                 start: dataPointer.assumingMemoryBound(to: UInt8.self), count: dataLength))
-            deliver { owner in
+            deliver(channel) { owner, channel in
                 guard owner.lifecycle.acceptsData(from: channel) else { return }
                 owner.trace(chunk, direction: "RX")
                 owner.lifecycle.received(chunk, from: channel)
@@ -131,13 +172,13 @@ final class RFCOMMTransport: NSObject, ControlTransport {
 
         func rfcommChannelClosed(_ channel: IOBluetoothRFCOMMChannel!) {
             guard let channel else { return }
-            deliver { $0.lifecycle.closed(channel) }
+            deliver(channel) { owner, channel in owner.lifecycle.closed(channel) }
         }
 
         func rfcommChannelWriteComplete(_ channel: IOBluetoothRFCOMMChannel!,
                                         refcon: UnsafeMutableRawPointer!, status error: IOReturn) {
             guard let channel else { return }
-            deliver { owner in
+            deliver(channel) { owner, channel in
                 owner.lifecycle.writeCompleted(channel, error: error == kIOReturnSuccess
                     ? nil : "异步写入失败（IOReturn \(error)）")
             }

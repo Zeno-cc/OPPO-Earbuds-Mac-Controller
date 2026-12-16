@@ -7,9 +7,10 @@ struct PanelView: View {
     let manageScenes: () -> Void
     let applyScene: (SceneDefinition) -> Void
 
+    var refreshOnAppear = true
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     @State private var headerHeight: CGFloat = 0
     @State private var errorHeight: CGFloat = 0
     @State private var contentHeight: CGFloat = 240
@@ -27,8 +28,8 @@ struct PanelView: View {
 
             if let error = buds.lastError {
                 InlineErrorBanner(message: error, retry: retryCurrentState)
-                .padding(.horizontal, PanelDesignTokens.contentInset)
-                    .padding(.bottom, PanelDesignTokens.spacing12)
+                    .padding(.horizontal, PanelDesignTokens.contentInset)
+                    .padding(.bottom, PanelDesignTokens.sectionSpacing)
                     .onGeometryChange(for: CGFloat.self) { proxy in
                         proxy.size.height
                     } action: { height in
@@ -36,9 +37,7 @@ struct PanelView: View {
                     }
             }
 
-            Divider()
-                .opacity(
-                    contrast == .increased ? 0.28 : PanelDesignTokens.dividerOpacity)
+            PanelDivider()
 
             contentViewport
             RepositoryFooter()
@@ -54,6 +53,7 @@ struct PanelView: View {
         }
         .clipped()
         .onAppear {
+            guard refreshOnAppear else { return }
             buds.refreshConnectionState()
             buds.refreshBattery()
             buds.refreshSoundFeatures(force: true)
@@ -64,7 +64,8 @@ struct PanelView: View {
     private var contentViewport: some View {
         ScrollView(.vertical) {
             content
-                .padding(PanelDesignTokens.contentInset)
+                .padding(.horizontal, PanelDesignTokens.contentInset)
+                .padding(.vertical, PanelDesignTokens.sectionSpacing)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { proxy in
@@ -84,38 +85,37 @@ struct PanelView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
             SceneSection(buds: buds, coordinator: scenes, manage: manageScenes, apply: applyScene)
-            Divider().opacity(PanelDesignTokens.dividerOpacity)
-        if buds.isConnected {
-            let supportsSound = buds.supportsEqualizer || buds.supportsGameMode
+            PanelDivider()
+            if buds.isConnected {
+                let supportsSound = buds.supportsEqualizer || buds.supportsGameMode
 
-            VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
-                if buds.supportsNoiseControl {
-                    NoiseControlSection(buds: buds)
-                }
+                VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
+                    if buds.supportsNoiseControl {
+                        NoiseControlSection(buds: buds)
+                    }
 
-                if buds.supportsNoiseControl && supportsSound {
-                    Divider()
-                        .opacity(PanelDesignTokens.dividerOpacity)
-                }
+                    if buds.supportsNoiseControl && supportsSound {
+                        PanelDivider()
+                    }
 
-                if supportsSound {
-                    SoundSection(buds: buds)
-                }
+                    if supportsSound {
+                        SoundSection(buds: buds)
+                    }
 
-                if !buds.supportsNoiseControl && !supportsSound {
-                    unsupportedDeviceNote
+                    if !buds.supportsNoiseControl && !supportsSound {
+                        unsupportedDeviceNote
+                    }
                 }
-            }
-            .transition(contentTransition)
-        } else {
-            disconnectedNote
                 .transition(contentTransition)
-        }
+            } else {
+                disconnectedNote
+                    .transition(contentTransition)
+            }
         }
     }
 
     private var unsupportedDeviceNote: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
             Label("此型号尚未适配控制功能", systemImage: "info.circle")
                 .font(.callout.weight(.medium))
             Text("当前仍会显示耳机能够上报的电量，但不会发送降噪等型号专用命令。")
@@ -128,7 +128,7 @@ struct PanelView: View {
     }
 
     private var disconnectedNote: some View {
-        VStack(alignment: .leading, spacing: PanelDesignTokens.spacing12) {
+        VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
             Text(disconnectedMessage)
                 .font(.callout)
                 .foregroundStyle(.secondary)

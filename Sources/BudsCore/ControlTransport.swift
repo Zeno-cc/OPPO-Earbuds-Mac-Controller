@@ -34,7 +34,7 @@ public protocol ControlTransport: AnyObject {
     @discardableResult func send(_ bytes: [UInt8]) -> Bool
 }
 
-public enum SessionState: Equatable {
+public enum SessionState: Equatable, Sendable {
     case idle
     case connecting
     case basebandConnected
@@ -46,7 +46,7 @@ public enum SessionState: Equatable {
     case failed(SessionError)
 }
 
-public enum ConnectionIntent: Equatable {
+public enum ConnectionIntent: Equatable, Sendable {
     case automatic
     case connected
     case disconnectedByUser

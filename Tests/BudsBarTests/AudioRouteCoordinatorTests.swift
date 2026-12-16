@@ -111,7 +111,7 @@ final class AudioRouteTestFixture {
                 clock.schedule(after: delay) { if !work.isCancelled { work.perform() } }
             })
     }
-    deinit { defaults.removePersistentDomain(forName: suite) }
+    isolated deinit { defaults.removePersistentDomain(forName: suite) }
     func ready() async {
         await coordinator.setEnabled(true)
         coordinator.selectInput("new-in")
@@ -333,9 +333,9 @@ final class AudioRouteCoordinatorTests: XCTestCase {
         await settle { handle.receipt.input.phase == .waiting }
         XCTAssertEqual(handle.receipt.input.phase, .waiting)
         XCTAssertFalse(handle.receipt.phase.isTerminal)
-        weak var released = coordinator
+        let released = { [weak coordinator] in coordinator }
         coordinator = nil
-        XCTAssertNil(released)
+        XCTAssertNil(released())
         await settle { handle.receipt.phase.isTerminal }
         XCTAssertEqual(handle.receipt.error, .released)
         expectFalse(await client.isMonitoring)

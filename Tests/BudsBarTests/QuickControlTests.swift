@@ -1,5 +1,6 @@
 import Carbon.HIToolbox
 import Observation
+import Synchronization
 import XCTest
 @testable import BudsBar
 import BudsCore
@@ -63,24 +64,24 @@ final class QuickControlTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = AppSettings(defaults: defaults)
 
-        var setObservations = 0
+        let setObservations = Mutex(0)
         withObservationTracking {
             _ = settings.quickNoiseHotKey
         } onChange: {
-            setObservations += 1
+            setObservations.withLock { $0 += 1 }
         }
         settings.setQuickNoiseHotKey(
             HotKeyDefinition(keyCode: 12, modifiers: HotKeyDefinition.option))
-        XCTAssertEqual(setObservations, 1, "setting a shortcut must invalidate the row")
+        XCTAssertEqual(setObservations.withLock { $0 }, 1, "setting a shortcut must invalidate the row")
 
-        var clearObservations = 0
+        let clearObservations = Mutex(0)
         withObservationTracking {
             _ = settings.quickNoiseHotKey
         } onChange: {
-            clearObservations += 1
+            clearObservations.withLock { $0 += 1 }
         }
         settings.setQuickNoiseHotKey(nil)
-        XCTAssertEqual(clearObservations, 1, "clearing must invalidate the row too")
+        XCTAssertEqual(clearObservations.withLock { $0 }, 1, "clearing must invalidate the row too")
         XCTAssertNil(settings.quickNoiseHotKey)
         XCTAssertNil(HotKeyStore(defaults: defaults).definition)
     }
@@ -107,7 +108,8 @@ final class QuickControlTests: XCTestCase {
                 placement: EarbudsPlacementState()))
     }
 
-    func testConnectedHUDWaitsWhileTheQuickActionHUDOwnsTheSlot() {
+    @MainActor
+    func testConnectedHUDWaitsWhileTheQuickActionHUDOwnsTheSlot() async {
         var slotBusy = true
         let panel = ConnectionHUDPanelController()
         let coordinator = ConnectionHUDCoordinator(
@@ -130,7 +132,8 @@ final class QuickControlTests: XCTestCase {
         XCTAssertEqual(panel.visibleEvent, .connected)
     }
 
-    func testConnectedHUDPresentsImmediatelyWhenTheSlotIsFree() {
+    @MainActor
+    func testConnectedHUDPresentsImmediatelyWhenTheSlotIsFree() async {
         let panel = ConnectionHUDPanelController()
         let coordinator = ConnectionHUDCoordinator(
             panelController: panel,

@@ -21,6 +21,7 @@ struct HUDSnapshot: Equatable {
         self.equalizerText = equalizerText
     }
 
+    @MainActor
     init(buds: Buds, event: ConnectionHUDEvent) {
         deviceName = buds.name
         isConnected = buds.isConnected

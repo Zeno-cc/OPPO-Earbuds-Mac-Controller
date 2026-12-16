@@ -4,8 +4,21 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ROOT=$PWD
 CONFIG=${1:-release}
-case "$CONFIG" in debug|release) ;; *) echo "Usage: bash build.sh [debug|release]" >&2; exit 2;; esac
-APP="$ROOT/OPPO Earbuds Mac Controller.app"
+DISTRIBUTION=0
+case "$CONFIG" in
+    debug|release) APP="$ROOT/OPPO Earbuds Mac Controller.app" ;;
+    distribution)
+        source scripts/distribution-signing.sh
+        require_distribution_identity
+        [[ -z "${SPARKLE_PUBLIC_ED_KEY:-}" && -z "${BUDSBAR_TEST_FEED_URL:-}" && "${BUDSBAR_UPDATE_TEST_BUILD:-0}" == 0 ]] || {
+            echo 'Distribution cannot use updater overrides.' >&2; exit 1;
+        }
+        CONFIG=release
+        DISTRIBUTION=1
+        APP="${2:?Distribution requires an empty output directory}/OPPO Earbuds Mac Controller.app"
+        [[ -d "$2" && ! -e "$APP" && ! -L "$APP" ]] || exit 1 ;;
+    *) echo "Usage: bash build.sh [debug|release|distribution output-directory]" >&2; exit 2 ;;
+esac
 WORK=$(/usr/bin/mktemp -d "$ROOT/.build-app.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 STAGED="$WORK/OPPO Earbuds Mac Controller.app"
@@ -51,12 +64,21 @@ echo "Compiling App icon with selected Xcode actool"
     --minimum-deployment-target 26.0 --platform macosx \
     --bundle-identifier com.aniketbudhwani.budsbar
 /usr/bin/codesign --verify --deep --strict "$STAGED/Contents/Frameworks/Sparkle.framework"
-/usr/bin/codesign --force --sign - "$STAGED"
-if [[ "$CONFIG" == release ]]; then
-    bash scripts/verify-app-bundle.sh "$STAGED" --require-updater
+if [[ "$DISTRIBUTION" == 1 ]]; then
+    sign=(/usr/bin/codesign --force --timestamp --options runtime --sign "$BUDSBAR_SIGN_IDENTITY")
+    while IFS= read -r component; do
+        "${sign[@]}" --preserve-metadata=entitlements "$component"
+    done < <(sparkle_components "$STAGED/Contents/Frameworks/Sparkle.framework")
+    "${sign[@]}" "$STAGED"
+    bash scripts/verify-app-bundle.sh "$STAGED" --distribution
 else
-    bash scripts/verify-app-bundle.sh "$STAGED"
+    /usr/bin/codesign --force --sign - "$STAGED"
+    if [[ "$CONFIG" == release ]]; then
+        bash scripts/verify-app-bundle.sh "$STAGED" --local-release
+    else
+        bash scripts/verify-app-bundle.sh "$STAGED"
+    fi
+    rm -rf "$APP"
 fi
-rm -rf "$APP"
 mv "$STAGED" "$APP"
 echo "Built $APP ($CONFIG). The installed App has not been modified."

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Build local v1.7.0 or v1.8.0 assets from matching source. Does not install, tag, push, or upload.
+# Build local v1.7.0 assets from matching source. Does not install, tag, push, or upload.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
-VERSION=${1:?Usage: bash scripts/prepare-release.sh 1.7.0|1.8.0}
+VERSION=${1:?Usage: bash scripts/prepare-release.sh 1.7.0}
 case "$VERSION" in
-    1.7.0|1.8.0) ;;
-    *) echo 'Supported release versions: 1.7.0 and 1.8.0' >&2; exit 2 ;;
+    1.7.0) ;;
+    *) echo 'Supported release version: 1.7.0' >&2; exit 2 ;;
 esac
 for FIELD in CFBundleVersion CFBundleShortVersionString; do
     [[ "$(/usr/libexec/PlistBuddy -c "Print :$FIELD" "$ROOT/Resources/Info.plist")" == "$VERSION" ]] || {
@@ -19,19 +19,21 @@ done
 [[ -z "${SPARKLE_PUBLIC_ED_KEY:-}" && -z "${BUDSBAR_TEST_FEED_URL:-}" && "${BUDSBAR_UPDATE_TEST_BUILD:-0}" == 0 ]] || {
     echo 'Release preparation does not accept test or public-key overrides.' >&2; exit 1;
 }
-DIST="$ROOT/dist/v$VERSION"
-[[ ! -e "$DIST" ]] || { echo "Refusing to overwrite $DIST" >&2; exit 1; }
-mkdir -p "$ROOT/dist"
+DIST="$ROOT/dist/unified/v$VERSION"
+[[ ! -e "$DIST" && ! -L "$DIST" ]] || { echo "Refusing to overwrite $DIST" >&2; exit 1; }
+source "$ROOT/scripts/distribution-signing.sh"
+require_distribution_identity
+mkdir -p "$ROOT/dist/unified"
 source "$ROOT/scripts/sparkle-paths.sh"
 sparkle_paths "$ROOT"
 KEY=$("$SPARKLE_BIN/generate_keys" --account "$SPARKLE_ACCOUNT" -p)
 [[ "$KEY" == "$(tr -d '\r\n' < "$ROOT/Resources/SparklePublicKey.txt")" ]] || {
     echo 'Keychain key does not match committed public key.' >&2; exit 1;
 }
-bash "$ROOT/build.sh" release
-APP="$ROOT/OPPO Earbuds Mac Controller.app"
 STAGED=$(/usr/bin/mktemp -d "$ROOT/dist/.v$VERSION.XXXXXX")
 trap 'rm -rf "$STAGED"' EXIT
+bash "$ROOT/build.sh" distribution "$STAGED"
+APP="$STAGED/OPPO Earbuds Mac Controller.app"
 mkdir -p "$STAGED/package" "$STAGED/dmg"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$STAGED/package/BudsBar-$VERSION.zip"
 "$SPARKLE_BIN/generate_appcast" --account "$SPARKLE_ACCOUNT" --maximum-deltas 0 --maximum-versions 1 \

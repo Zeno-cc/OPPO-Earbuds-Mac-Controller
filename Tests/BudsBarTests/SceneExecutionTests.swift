@@ -67,7 +67,7 @@ final class SceneExecutionTests: XCTestCase {
                     clock.schedule(after: delay) { if !work.isCancelled { work.perform() } }
                 })
             coordinator = SceneCoordinator(service: service,
-                store: SceneStore(libraryStore: LocalEqualizerStore(defaults: defaults, directory: directory)),
+                store: SceneStore(libraryStore: LocalEqualizerStore(suiteName: suite, directory: directory)),
                 profile: { .encoAir5Pro }, now: { [clock] in clock.now }, schedule: { [clock] delay, work in
                     clock.schedule(after: delay) { if !work.isCancelled { work.perform() } }
                 })
@@ -658,7 +658,7 @@ final class SceneExecutionTests: XCTestCase {
     }
 
     @MainActor
-    func testCancelBindingRefreshIgnoresLateReadbackWithZeroSET() throws {
+    func testCancelBindingRefreshIgnoresLateReadbackWithZeroSET() async throws {
         let h = Harness()
         defer { h.cleanUp() }
         let remote = curve(id: 9)
@@ -675,7 +675,7 @@ final class SceneExecutionTests: XCTestCase {
     }
 
     @MainActor
-    func testCancelQueuedBindingActivationRemovesSETAndReleasesLease() throws {
+    func testCancelQueuedBindingActivationRemovesSETAndReleasesLease() async throws {
         let h = Harness()
         defer { h.cleanUp() }
         let remote = curve()
@@ -696,7 +696,7 @@ final class SceneExecutionTests: XCTestCase {
     }
 
     @MainActor
-    func testCancelSentBindingCreationRetainsCreatedCurveWithoutActivatingIt() throws {
+    func testCancelSentBindingCreationRetainsCreatedCurveWithoutActivatingIt() async throws {
         let h = Harness()
         defer { h.cleanUp() }
         let remote = curve(id: 9)
