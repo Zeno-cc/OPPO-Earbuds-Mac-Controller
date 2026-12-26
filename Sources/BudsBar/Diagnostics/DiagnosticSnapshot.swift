@@ -19,20 +19,20 @@ enum DiagnosticSource: String, Codable, Sendable {
     }
     var label: String {
         switch self {
-        case .unknown: return "未知"
-        case .panel: return "面板"
-        case .quick, .quickMenu: return "快捷入口"
-        case .eqEditor: return "EQ 编辑器"
-        case .sceneManager: return "场景管理"
-        case .scenePreconfiguration: return "场景预配置"
-        case .intent: return "快捷指令"
-        case .report: return "耳机主动报告"
-        case .readback: return "耳机读回"
-        case .systemBluetooth: return "系统蓝牙"
-        case .systemBattery: return "系统电量"
-        case .profileMetadata: return "协议型号资料"
-        case .remoteQuery: return "耳机信息查询"
-        case .diagnostics: return "诊断"
+        case .unknown: return L10n.t("未知")
+        case .panel: return L10n.t("面板")
+        case .quick, .quickMenu: return L10n.t("快捷入口")
+        case .eqEditor: return L10n.t("EQ 编辑器")
+        case .sceneManager: return L10n.t("场景管理")
+        case .scenePreconfiguration: return L10n.t("场景预配置")
+        case .intent: return L10n.t("快捷指令")
+        case .report: return L10n.t("耳机主动报告")
+        case .readback: return L10n.t("耳机读回")
+        case .systemBluetooth: return L10n.t("系统蓝牙")
+        case .systemBattery: return L10n.t("系统电量")
+        case .profileMetadata: return L10n.t("协议型号资料")
+        case .remoteQuery: return L10n.t("耳机信息查询")
+        case .diagnostics: return L10n.t("诊断")
         }
     }
 }
@@ -49,15 +49,15 @@ enum DiagnosticFeature: String, Codable, Sendable {
     }
     var label: String {
         switch self {
-        case .bluetooth: return "系统蓝牙"
-        case .controlChannel: return "厂商控制通道"
-        case .noise: return "降噪"
-        case .equalizer: return "均衡器"
-        case .gameMode: return "游戏模式"
-        case .scene: return "耳机场景"
-        case .battery: return "电量"
-        case .deviceInformation: return "设备信息"
-        case .audioRoute: return "Mac 音频路由"
+        case .bluetooth: return L10n.t("系统蓝牙")
+        case .controlChannel: return L10n.t("厂商控制通道")
+        case .noise: return L10n.t("降噪")
+        case .equalizer: return L10n.t("均衡器")
+        case .gameMode: return L10n.t("游戏模式")
+        case .scene: return L10n.t("耳机场景")
+        case .battery: return L10n.t("电量")
+        case .deviceInformation: return L10n.t("设备信息")
+        case .audioRoute: return L10n.t("Mac 音频路由")
         }
     }
 }
@@ -66,13 +66,13 @@ enum DiagnosticStage: String, Codable, Sendable {
     case unknown, accepted, preflight, queued, sent, terminal, observed
     var label: String {
         switch self {
-        case .unknown: return "未知"
-        case .accepted: return "已接受，尚未发送"
-        case .preflight: return "预检中"
-        case .queued: return "排队中"
-        case .sent: return "已发送，等待确认"
-        case .terminal: return "请求已结束"
-        case .observed: return "已观测"
+        case .unknown: return L10n.t("未知")
+        case .accepted: return L10n.t("已接受，尚未发送")
+        case .preflight: return L10n.t("预检中")
+        case .queued: return L10n.t("排队中")
+        case .sent: return L10n.t("已发送，等待确认")
+        case .terminal: return L10n.t("请求已结束")
+        case .observed: return L10n.t("已观测")
         }
     }
 }
@@ -95,29 +95,29 @@ enum DiagnosticResultCode: String, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .pending: return "等待真实结果"
-        case .confirmed: return "已确认"
-        case .alreadySatisfied: return "无需修改"
-        case .partial: return "部分完成"
-        case .connected: return "已连接"
-        case .disconnected: return "未连接"
-        case .unknown: return "未知"
-        case .unconfirmed, .readbackTimeout: return "未确认，可手动重试"
-        case .cancelledAfterSend: return "已停止后续，已发送项可能生效"
-        case .cancelled: return "已取消"
-        case .busy: return "另一项请求正在执行"
-        case .deviceNotReady: return "控制通道未就绪"
-        case .userDisconnected: return "用户已主动断开"
-        case .unsupported: return "不支持"
-        case .differentState: return "返回状态与请求不同"
-        case .eqBindingStale: return "耳机曲线已变化"
-        case .sceneNotFound: return "场景已删除"
-        case .storageInvalid: return "本地数据无效"
-        case .sendFailed: return "发送失败"
-        case .externalChange: return "已由外部修改"
-        case .deviceUnavailable: return "设备不可用"
-        case .disabled: return "模块已关闭"
-        case .failed: return "失败"
+        case .pending: return L10n.t("等待真实结果")
+        case .confirmed: return L10n.t("已确认")
+        case .alreadySatisfied: return L10n.t("无需修改")
+        case .partial: return L10n.t("部分完成")
+        case .connected: return L10n.t("已连接")
+        case .disconnected: return L10n.t("未连接")
+        case .unknown: return L10n.t("未知")
+        case .unconfirmed, .readbackTimeout: return L10n.t("未确认，可手动重试")
+        case .cancelledAfterSend: return L10n.t("已停止后续，已发送项可能生效")
+        case .cancelled: return L10n.t("已取消")
+        case .busy: return L10n.t("另一项请求正在执行")
+        case .deviceNotReady: return L10n.t("控制通道未就绪")
+        case .userDisconnected: return L10n.t("用户已主动断开")
+        case .unsupported: return L10n.t("不支持")
+        case .differentState: return L10n.t("返回状态与请求不同")
+        case .eqBindingStale: return L10n.t("耳机曲线已变化")
+        case .sceneNotFound: return L10n.t("场景已删除")
+        case .storageInvalid: return L10n.t("本地数据无效")
+        case .sendFailed: return L10n.t("发送失败")
+        case .externalChange: return L10n.t("已由外部修改")
+        case .deviceUnavailable: return L10n.t("设备不可用")
+        case .disabled: return L10n.t("模块已关闭")
+        case .failed: return L10n.t("失败")
         }
     }
 
@@ -140,11 +140,11 @@ enum DiagnosticConnectionState: String, Codable, Sendable {
     case unknown, disconnected, connecting, ready, failed
     var label: String {
         switch self {
-        case .unknown: return "未知"
-        case .disconnected: return "未连接"
-        case .connecting: return "正在连接"
-        case .ready: return "已就绪"
-        case .failed: return "连接失败"
+        case .unknown: return L10n.t("未知")
+        case .disconnected: return L10n.t("未连接")
+        case .connecting: return L10n.t("正在连接")
+        case .ready: return L10n.t("已就绪")
+        case .failed: return L10n.t("连接失败")
         }
     }
 }
@@ -181,10 +181,10 @@ enum DiagnosticBatterySlot: String, Codable, CaseIterable, Sendable {
     case left, right, enclosure, combined
     var label: String {
         switch self {
-        case .left: return "左耳"
-        case .right: return "右耳"
-        case .enclosure: return "充电盒"
-        case .combined: return "耳机（合计）"
+        case .left: return L10n.t("左耳")
+        case .right: return L10n.t("右耳")
+        case .enclosure: return L10n.t("充电盒")
+        case .combined: return L10n.t("耳机（合计）")
         }
     }
 }
@@ -197,12 +197,12 @@ enum DiagnosticRefreshState: String, Codable, Sendable {
     case idle, loading, succeeded, failed, cancelled, unsupported
     var label: String {
         switch self {
-        case .idle: return "未刷新"
-        case .loading: return "正在读取"
-        case .succeeded: return "读取成功"
-        case .failed: return "读取失败；保留已有信息"
-        case .cancelled: return "读取已取消；保留已有信息"
-        case .unsupported: return "不支持读取"
+        case .idle: return L10n.t("未刷新")
+        case .loading: return L10n.t("正在读取")
+        case .succeeded: return L10n.t("读取成功")
+        case .failed: return L10n.t("读取失败；保留已有信息")
+        case .cancelled: return L10n.t("读取已取消；保留已有信息")
+        case .unsupported: return L10n.t("不支持读取")
         }
     }
 }

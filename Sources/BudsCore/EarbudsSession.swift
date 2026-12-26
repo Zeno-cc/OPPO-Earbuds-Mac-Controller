@@ -45,6 +45,7 @@ public struct EarbudsState: Equatable, Sendable {
     public var pendingGameMode: Bool?
     public var operations: [ControlFeature: FeatureOperation] = [:]
     public var soundRefresh: [ControlFeature: FeatureRefreshState] = [:]
+    public var x4 = X4FeatureState()
 
     public init() {}
 }
@@ -172,7 +173,7 @@ public final class EarbudsSession {
 
     @discardableResult
     public func refreshCustomEqualizer(confirmingPendingWrite: Bool = false) -> Bool {
-        guard connectionState == .ready, profile == .encoAir5Pro else { return false }
+        guard connectionState == .ready, profile.supportsCustomEqualizer else { return false }
         let readbackID = confirmingPendingWrite ? state.operations[.equalizer]?.id : nil
         state.customEqualizerFeature = .loading
         notifyStateChange()
@@ -203,10 +204,10 @@ public final class EarbudsSession {
                         self.observe(.equalizer, matches: matches, readbackID: readbackID, isReadback: true)
                     }
                 } else {
-                    self.state.customEqualizerFeature = .failed("暂不支持这份自定义曲线数据")
+                    self.state.customEqualizerFeature = .failed(L10n.t("暂不支持这份自定义曲线数据"))
                 }
             case .failure(.cancelled): self.state.customEqualizerFeature = .unknown
-            case .failure: self.state.customEqualizerFeature = .failed("读取自定义曲线失败")
+            case .failure: self.state.customEqualizerFeature = .failed(L10n.t("读取自定义曲线失败"))
             }
             self.notifyStateChange()
         }
@@ -226,17 +227,17 @@ public final class EarbudsSession {
 
     public func customEqualizerRejection(_ baseline: CustomEqualizer, gains: [Int8],
                                          leaseID: UUID? = nil) -> String? {
-        guard permitsWrite(leaseID: leaseID) else { return "另一项设置正在执行，请稍候" }
-        guard connectionState == .ready else { return "控制连接未就绪，请等待连接完成" }
-        guard profile == .encoAir5Pro else { return "当前型号不支持自定义 EQ 写入" }
+        guard permitsWrite(leaseID: leaseID) else { return L10n.t("另一项设置正在执行，请稍候") }
+        guard connectionState == .ready else { return L10n.t("控制连接未就绪，请等待连接完成") }
+        guard profile.supportsCustomEqualizer else { return L10n.t("当前型号不支持自定义 EQ 写入") }
         guard state.operations[.equalizer]?.phase.isPending != true else {
-            return "上一项 EQ 操作尚未结束，请稍候"
+            return L10n.t("上一项 EQ 操作尚未结束，请稍候")
         }
         guard case .ready(let curves) = state.customEqualizerFeature, curves.contains(baseline) else {
-            return "耳机曲线已变化或尚未读完，请重新读取并核对草稿"
+            return L10n.t("耳机曲线已变化或尚未读完，请重新读取并核对草稿")
         }
         guard let target = baseline.replacingGains(gains) else {
-            return "需要 10 个频段，每段必须在 −6～+6 dB 内"
+            return L10n.t("需要 10 个频段，每段必须在 −6～+6 dB 内")
         }
         guard target.writePayload != nil else {
             let format = baseline.prefix.map { String(format: "%02X", $0) }.joined(separator: " ")
@@ -250,7 +251,7 @@ public final class EarbudsSession {
     public func manageCustomEqualizer(_ action: CustomEQAction, baseline: CustomEqualizer?,
                                       target: CustomEqualizer, requestID: UUID? = nil,
                                       leaseID: UUID? = nil) -> Bool {
-        guard permitsWrite(leaseID: leaseID), connectionState == .ready, profile == .encoAir5Pro,
+        guard permitsWrite(leaseID: leaseID), connectionState == .ready, profile.supportsCustomEqualizer,
               state.operations[.equalizer]?.phase.isPending != true,
               case .ready(let curves) = state.customEqualizerFeature,
               target.payload(for: action) != nil else { return false }
@@ -370,6 +371,9 @@ public final class EarbudsSession {
                           self.state.operations[feature]?.phase == .sent else { return }
                     self.finishOperation(feature, id: id,
                         phase: self.differentObservations.contains(feature) ? .differentState : .timedOut)
+                }
+                if feature == .noise, self.profile == .encoX4 {
+                    _ = self.queryNoiseMode()
                 }
                 if feature == .equalizer {
                     switch self.state.operations[feature]?.target {
@@ -511,11 +515,14 @@ public final class EarbudsSession {
             for frame in BudsProtocol.drainFrames(from: &receiveBuffer) {
                 commands.receive(frame)
                 // Official RequestCommandManager 0x0506: unsolicited full custom-EQ list.
-                if profile == .encoAir5Pro, frame.opcode == 0x0605,
+                if profile.supportsCustomEqualizer, frame.opcode == 0x0605,
                    let curves = CustomEqualizer.decodeList([0] + frame.payload) {
                     state.customEqualizerFeature = .ready(curves)
                     record(.equalizer, value: .customEqualizers(curves), source: .report)
                     notifyStateChange()
+                }
+                if profile == .encoX4 {
+                    applyX4Unsolicited(frame)
                 }
                 apply(BudsProtocol.interpret(frame, profile: profile))
             }
@@ -524,6 +531,10 @@ public final class EarbudsSession {
             writeLeaseID = nil
             featureObservations = [:]
             state.customEqualizerFeature = .unknown
+            state.x4.leftInEar = false
+            state.x4.rightInEar = false
+            state.x4.isFindingEarbuds = false
+            state.x4.fitTest = .idle
             connectionState = .idle
             state.placement = EarbudsPlacementState()
             state.unknownPlacementValues = [:]
@@ -677,13 +688,342 @@ public final class EarbudsSession {
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.connectionState == .ready else { return }
             self.initialSyncWorkItem = nil
+            if plan.contains(.eventSubscription) { self.subscribeStatusEvents() }
+            if plan.contains(.noiseMode) { self.queryNoiseMode() }
             if plan.contains(.battery) { self.queryBattery() }
             if plan.contains(.deviceInformation) { self.queryDeviceInformation() }
             if plan.contains(.equalizer) { self.queryEqualizer() }
             if plan.contains(.gameMode) { self.queryGameMode() }
+            if self.profile == .encoX4 { self.refreshX4Features() }
         }
         initialSyncWorkItem = work
         schedule(0.2) { work.perform() }
+    }
+
+    @discardableResult
+    private func subscribeStatusEvents() -> Bool {
+        commands.enqueueEventSubscription(completion: { _ in })
+    }
+
+    @discardableResult
+    private func queryNoiseMode() -> Bool {
+        commands.enqueueNoiseModeQuery(
+            profile: profile,
+            completion: { [weak self] result in
+                guard let self else { return }
+                if case .success(let frame) = result {
+                    let updates = BudsProtocol.interpretNoiseModeResponse(frame, profile: self.profile)
+                    if !updates.isEmpty {
+                        self.apply(updates)
+                    }
+                }
+            })
+    }
+
+    // MARK: - Enco X4 extended features
+
+    public func refreshX4Features() {
+        guard connectionState == .ready, profile == .encoX4 else { return }
+        queryX4WearState()
+        queryX4SpatialAudio()
+        queryX4BassWave()
+        queryX4GameSound()
+        queryX4PromptVolume()
+        queryX4Codec()
+        queryX4FeatureFlags()
+        queryX4NoiseCycle()
+    }
+
+    @discardableResult
+    public func set(adaptiveLevel: AdaptiveANCLevel) -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        state.x4.adaptiveLevel = adaptiveLevel
+        state.mode = .noiseCancellation
+        state.ancLevel = nil
+        notifyStateChange()
+        return commands.enqueueX4Write({ $0.encodeSetAdaptiveANC(adaptiveLevel) }) { [weak self] result in
+            if result == .sent { _ = self?.queryNoiseMode() }
+        }
+    }
+
+    @discardableResult
+    public func set(spatialAudio mode: SpatialAudioMode) -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        state.x4.spatialAudio = mode
+        notifyStateChange()
+        return commands.enqueueX4Write({ $0.encodeSetSpatialAudio(mode) }) { [weak self] result in
+            if result == .sent { self?.queryX4SpatialAudio() }
+        }
+    }
+
+    @discardableResult
+    public func set(bassWaveCurrent value: Int8) -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        var current = state.x4.bassWave ?? BassWaveState()
+        current.current = min(max(value, current.min), current.max)
+        state.x4.bassWave = current
+        notifyStateChange()
+        return commands.enqueueX4Write({ $0.encodeSetBassWave(current) }) { [weak self] result in
+            if result == .sent { self?.queryX4BassWave() }
+        }
+    }
+
+    @discardableResult
+    public func set(gameSoundEnabled enabled: Bool) -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        state.x4.gameSoundEnabled = enabled
+        notifyStateChange()
+        return commands.enqueueX4Write({ $0.encodeSetGameSound(enabled: enabled) }) { [weak self] result in
+            if result == .sent { self?.queryX4GameSound() }
+        }
+    }
+
+    @discardableResult
+    public func set(promptVolume volume: Int) -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        let clamped = min(max(volume, 1), 10)
+        state.x4.promptVolume = clamped
+        notifyStateChange()
+        return commands.enqueueX4Write({ $0.encodeSetPromptVolume(clamped) }) { [weak self] result in
+            if result == .sent { self?.queryX4PromptVolume() }
+        }
+    }
+
+    @discardableResult
+    public func set(featureFlag flag: X4FeatureFlag, enabled: Bool) -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        applyX4FeatureFlag(flag, enabled: enabled)
+        notifyStateChange()
+        return commands.enqueueX4Write({ $0.encodeSetFeatureFlag(flag, enabled: enabled) }) { [weak self] result in
+            if result == .sent { self?.queryX4FeatureFlags() }
+        }
+    }
+
+    @discardableResult
+    public func set(findEarbuds enabled: Bool) -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        // Hearing protection: never start ringing while either earbud is worn in-ear.
+        if enabled, state.x4.isAnyEarbudInEar { return false }
+        state.x4.isFindingEarbuds = enabled
+        notifyStateChange()
+        if enabled {
+            schedule(50) { [weak self] in
+                guard let self, self.state.x4.isFindingEarbuds else { return }
+                self.state.x4.isFindingEarbuds = false
+                self.notifyStateChange()
+            }
+        }
+        return commands.enqueueX4Write({ $0.encodeFindEarbuds(enabled: enabled) })
+    }
+
+    @discardableResult
+    public func startFitTest() -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        state.x4.fitTest = .running
+        notifyStateChange()
+        schedule(15) { [weak self] in
+            guard let self, self.state.x4.fitTest == .running else { return }
+            self.state.x4.fitTest = .idle
+            self.notifyStateChange()
+        }
+        return commands.enqueueX4Write({ $0.encodeFitTest(enabled: true) })
+    }
+
+    @discardableResult
+    public func set(noiseCycleMask mask: NoiseCycleMask) -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        guard mask.rawValue != 0 else { return false }
+        state.x4.noiseCycleMask = mask
+        notifyStateChange()
+        _ = commands.enqueueX4Write({ $0.encodeSetNoiseCycle(mask, side: 0x03) })
+        return commands.enqueueX4Write({ $0.encodeSetNoiseCycle(mask, side: 0x04) }) { [weak self] result in
+            if result == .sent { self?.queryX4NoiseCycle() }
+        }
+    }
+
+    @discardableResult
+    public func set(x4Equalizer preset: X4EQPreset) -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        state.x4.x4EqualizerPreset = preset
+        notifyStateChange()
+        return commands.enqueueX4Write({ $0.encodeSetX4Equalizer(preset) }) { [weak self] result in
+            if result == .sent { _ = self?.queryEqualizer() }
+        }
+    }
+
+    private func applyX4Unsolicited(_ frame: BudsProtocol.Frame) {
+        var changed = false
+        if let wear = X4Protocol.decodeWearInEar(frame) {
+            if let left = wear.left { state.x4.leftInEar = left }
+            if let right = wear.right { state.x4.rightInEar = right }
+            changed = true
+            if state.x4.isFindingEarbuds && state.x4.isAnyEarbudInEar {
+                _ = set(findEarbuds: false)
+            }
+        }
+        if let spatial = X4Protocol.decodeSpatialAudio(frame) {
+            state.x4.spatialAudio = spatial
+            changed = true
+        }
+        if let bass = X4Protocol.decodeBassWave(frame) {
+            state.x4.bassWave = bass
+            changed = true
+        }
+        if let fit = X4Protocol.decodeFitTestEvent(frame) {
+            state.x4.fitTest = .result(left: fit.left, right: fit.right)
+            changed = true
+        }
+        if let adaptive = X4Protocol.decodeAdaptiveANCLevel(from: frame) {
+            state.x4.adaptiveLevel = adaptive
+            changed = true
+        } else if frame.opcode == BudsProtocol.opcodeStatusReport,
+                  frame.payload.count >= 5,
+                  frame.payload[0] == 0x03, frame.payload[1] == 0x01, frame.payload[2] == 0x01
+        {
+            if state.x4.adaptiveLevel != nil {
+                state.x4.adaptiveLevel = nil
+                changed = true
+            }
+        }
+        if frame.opcode == BudsProtocol.opcodeEqualizerReport, frame.payload.count == 1,
+           let preset = X4EQPreset(rawValue: frame.payload[0])
+        {
+            state.x4.x4EqualizerPreset = preset
+            changed = true
+        }
+        if frame.opcode == X4Protocol.opcodeFeatureNotification {
+            let flags = X4Protocol.decodeFeatureFlags(frame)
+            for (flag, enabled) in flags {
+                applyX4FeatureFlag(flag, enabled: enabled)
+                changed = true
+            }
+        }
+        if changed { notifyStateChange() }
+    }
+
+    private func applyX4FeatureFlag(_ flag: X4FeatureFlag, enabled: Bool) {
+        switch flag {
+        case .wearDetection: state.x4.wearDetection = enabled
+        case .dualConnection: state.x4.dualConnection = enabled
+        case .bassWave: state.x4.bassWaveEnabled = enabled
+        case .gameModeMaster: break
+        case .sleepDetection: state.x4.sleepDetection = enabled
+        case .headMotion: state.x4.headMotion = enabled
+        }
+    }
+
+    private func queryX4WearState() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeWearStateQuery() },
+            expectedOpcode: X4Protocol.opcodeWearStateResponse,
+            coalescingKey: 0x0901
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result,
+                  let wear = X4Protocol.decodeWearInEar(frame) else { return }
+            if let left = wear.left { self.state.x4.leftInEar = left }
+            if let right = wear.right { self.state.x4.rightInEar = right }
+            if self.state.x4.isFindingEarbuds && self.state.x4.isAnyEarbudInEar {
+                _ = self.set(findEarbuds: false)
+            }
+            self.notifyStateChange()
+        }
+    }
+
+    private func queryX4SpatialAudio() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeSpatialAudioQuery() },
+            expectedOpcode: X4Protocol.opcodeSpatialResponse,
+            coalescingKey: 0x2a01
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result,
+                  let mode = X4Protocol.decodeSpatialAudio(frame) else { return }
+            self.state.x4.spatialAudio = mode
+            self.notifyStateChange()
+        }
+    }
+
+    private func queryX4BassWave() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeBassWaveQuery() },
+            expectedOpcode: X4Protocol.opcodeBassResponse,
+            coalescingKey: 0x2401
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result,
+                  let bass = X4Protocol.decodeBassWave(frame) else { return }
+            self.state.x4.bassWave = bass
+            self.notifyStateChange()
+        }
+    }
+
+    private func queryX4GameSound() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeGameSoundQuery() },
+            expectedOpcode: X4Protocol.opcodeGameSoundResponse,
+            coalescingKey: 0x2b01
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result,
+                  let enabled = X4Protocol.decodeGameSound(frame) else { return }
+            self.state.x4.gameSoundEnabled = enabled
+            self.notifyStateChange()
+        }
+    }
+
+    private func queryX4PromptVolume() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodePromptVolumeQuery() },
+            expectedOpcode: X4Protocol.opcodePromptVolumeResponse,
+            coalescingKey: 0x3001
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result,
+                  let volume = X4Protocol.decodePromptVolume(frame) else { return }
+            self.state.x4.promptVolume = volume
+            self.notifyStateChange()
+        }
+    }
+
+    private func queryX4Codec() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeCodecQuery() },
+            expectedOpcode: X4Protocol.opcodeCodecResponse,
+            coalescingKey: 0x1401
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result,
+                  let codec = X4Protocol.decodeCodec(frame) else { return }
+            self.state.x4.codec = codec
+            self.notifyStateChange()
+        }
+    }
+
+    private func queryX4FeatureFlags() {
+        let flags: [X4FeatureFlag] = [
+            .wearDetection, .dualConnection, .bassWave, .sleepDetection, .headMotion,
+        ]
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeFeatureFlagsQuery(flags) },
+            expectedOpcode: BudsProtocol.opcodeGameModeResponse,
+            coalescingKey: 0x0d02
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result else { return }
+            let decoded = X4Protocol.decodeFeatureFlags(frame)
+            guard !decoded.isEmpty else { return }
+            for (flag, enabled) in decoded {
+                self.applyX4FeatureFlag(flag, enabled: enabled)
+            }
+            self.notifyStateChange()
+        }
+    }
+
+    private func queryX4NoiseCycle() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeNoiseCycleQuery() },
+            expectedOpcode: BudsProtocol.opcodeNoiseModeResponse,
+            coalescingKey: 0x0c02
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result,
+                  let mask = X4Protocol.decodeNoiseCycleResponse(frame) else { return }
+            self.state.x4.noiseCycleMask = mask
+            self.notifyStateChange()
+        }
     }
 
     @discardableResult
@@ -698,7 +1038,7 @@ public final class EarbudsSession {
             case .success(let frame):
                 let updates = BudsProtocol.interpretBatteryResponse(frame, profile: self.profile)
                 if updates.isEmpty {
-                    self.state.batteryFeature = .failed("电量响应格式异常")
+                    self.state.batteryFeature = .failed(L10n.t("电量响应格式异常"))
                     self.notifyStateChange()
                 } else {
                     self.apply(updates)
@@ -709,7 +1049,7 @@ public final class EarbudsSession {
                 if case .ready = self.state.batteryFeature {
                     return
                 }
-                self.state.batteryFeature = .failed("读取电量失败")
+                self.state.batteryFeature = .failed(L10n.t("读取电量失败"))
                 self.notifyStateChange()
             }
         }) else {
@@ -742,11 +1082,11 @@ public final class EarbudsSession {
                 let updates = BudsProtocol.interpretDeviceInformationResponse(
                     frame, profile: self.profile)
                 if updates.isEmpty {
-                    self.state.deviceInformationRefresh = .failed("设备信息响应格式异常")
+                    self.state.deviceInformationRefresh = .failed(L10n.t("设备信息响应格式异常"))
                     switch self.state.deviceInformationFeature {
                     case .ready: break
                     default:
-                        self.state.deviceInformationFeature = .failed("设备信息响应格式异常")
+                        self.state.deviceInformationFeature = .failed(L10n.t("设备信息响应格式异常"))
                     }
                     self.notifyStateChange()
                 } else {
@@ -760,11 +1100,11 @@ public final class EarbudsSession {
                 }
                 self.notifyStateChange()
             case .failure:
-                self.state.deviceInformationRefresh = .failed("读取设备信息失败")
+                self.state.deviceInformationRefresh = .failed(L10n.t("读取设备信息失败"))
                 switch self.state.deviceInformationFeature {
                 case .ready: break
                 default:
-                    self.state.deviceInformationFeature = .failed("读取设备信息失败")
+                    self.state.deviceInformationFeature = .failed(L10n.t("读取设备信息失败"))
                 }
                 self.notifyStateChange()
             }
@@ -797,15 +1137,18 @@ public final class EarbudsSession {
             guard let self else { return }
             switch result {
             case .success(let frame):
+                if self.profile == .encoX4, frame.payload.count >= 2, frame.payload[0] == 0x00 {
+                    self.state.x4.x4EqualizerPreset = X4EQPreset(rawValue: frame.payload[1])
+                }
                 let updates = BudsProtocol.interpretEqualizerResponse(
                     frame, profile: self.profile)
                 if updates.isEmpty {
-                    self.state.soundRefresh[.equalizer] = .failed("均衡器响应格式异常")
+                    self.state.soundRefresh[.equalizer] = .failed(L10n.t("均衡器响应格式异常"))
                     if case .ready = self.state.equalizerFeature {
                         self.notifyStateChange()
                         return
                     }
-                    self.state.equalizerFeature = .failed("均衡器响应格式异常")
+                    self.state.equalizerFeature = .failed(L10n.t("均衡器响应格式异常"))
                     self.notifyStateChange()
                 } else {
                     self.state.soundRefresh[.equalizer] = .idle
@@ -815,12 +1158,12 @@ public final class EarbudsSession {
                 self.state.soundRefresh[.equalizer] = .idle
                 return
             case .failure:
-                self.state.soundRefresh[.equalizer] = .failed("读取均衡器失败")
+                self.state.soundRefresh[.equalizer] = .failed(L10n.t("读取均衡器失败"))
                 if case .ready = self.state.equalizerFeature {
                     self.notifyStateChange()
                     return
                 }
-                self.state.equalizerFeature = .failed("读取均衡器失败")
+                self.state.equalizerFeature = .failed(L10n.t("读取均衡器失败"))
                 self.notifyStateChange()
             }
         }) else {
@@ -856,12 +1199,12 @@ public final class EarbudsSession {
                 let updates = BudsProtocol.interpretGameModeResponse(
                     frame, profile: self.profile)
                 if updates.isEmpty {
-                    self.state.soundRefresh[.gameMode] = .failed("游戏模式响应格式异常")
+                    self.state.soundRefresh[.gameMode] = .failed(L10n.t("游戏模式响应格式异常"))
                     if case .ready = self.state.gameModeFeature {
                         self.notifyStateChange()
                         return
                     }
-                    self.state.gameModeFeature = .failed("游戏模式响应格式异常")
+                    self.state.gameModeFeature = .failed(L10n.t("游戏模式响应格式异常"))
                     self.notifyStateChange()
                 } else {
                     self.state.soundRefresh[.gameMode] = .idle
@@ -871,12 +1214,12 @@ public final class EarbudsSession {
                 self.state.soundRefresh[.gameMode] = .idle
                 return
             case .failure:
-                self.state.soundRefresh[.gameMode] = .failed("读取游戏模式失败")
+                self.state.soundRefresh[.gameMode] = .failed(L10n.t("读取游戏模式失败"))
                 if case .ready = self.state.gameModeFeature {
                     self.notifyStateChange()
                     return
                 }
-                self.state.gameModeFeature = .failed("读取游戏模式失败")
+                self.state.gameModeFeature = .failed(L10n.t("读取游戏模式失败"))
                 self.notifyStateChange()
             }
         }) else {

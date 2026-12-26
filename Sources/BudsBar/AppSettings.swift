@@ -1,4 +1,5 @@
 import Foundation
+import BudsCore
 import Observation
 import ServiceManagement
 
@@ -53,8 +54,7 @@ final class AppSettings {
         self.unexpectedDisconnectHUDEnabled = Self.bool(
             defaults, key: Key.unexpectedDisconnectHUDEnabled, defaultValue: true)
         self.menuBarBatteryEnabled = defaults.bool(forKey: Key.menuBarBatteryEnabled)
-        self.dockIconEnabled = Self.bool(
-            defaults, key: Key.dockIconEnabled, defaultValue: true)
+        self.dockIconEnabled = false
         self.preferredDeviceAddress = defaults.string(forKey: Key.preferredDeviceAddress)
     }
 
@@ -71,12 +71,15 @@ final class AppSettings {
             }
             refreshLaunchAtLogin()
             if enabled && !launchesAtLogin {
-                return "请在系统设置 > 通用 > 登录项中允许耳机控制启动。"
+                return L10n.t("请在系统设置 > 通用 > 登录项中允许耳机控制启动。")
             }
             return nil
         } catch {
             refreshLaunchAtLogin()
-            return "开机自动启动设置失败：\(error.localizedDescription)"
+            return L10n.pick(
+                zh: "开机自动启动设置失败：\(error.localizedDescription)",
+                en: "Failed to update Launch at Login: \(error.localizedDescription)",
+                ru: "Не удалось изменить автозапуск: \(error.localizedDescription)")
         }
     }
 
@@ -137,6 +140,6 @@ enum AppVisibilityPolicy {
         isDeviceAvailable: Bool,
         dockIconEnabled: Bool
     ) -> Bool {
-        isDeviceAvailable || !dockIconEnabled
+        true
     }
 }

@@ -25,7 +25,10 @@ final class QuickControlMenu: NSObject {
             if buds.supportsCustomEqualizer {
                 for scene in ScenePresentation.ordered(scenes.scenes) {
                     let configured = scenes.hasValidBinding(for: scene)
-                    let item = NSMenuItem(title: configured ? scene.name : "\(scene.name) · 需配置 EQ",
+                    let item = NSMenuItem(
+                    title: configured
+                        ? scene.name
+                        : L10n.pick(zh: "\(scene.name) · 需配置 EQ", en: "\(scene.name) · Configure EQ", ru: "\(scene.name) · Настройте EQ"),
                         action: #selector(chooseScene(_:)), keyEquivalent: "")
                     item.target = self
                     item.representedObject = scene.id
@@ -35,14 +38,14 @@ final class QuickControlMenu: NSObject {
                     menu.addItem(item)
                 }
             }
-            let manage = NSMenuItem(title: scenes.scenes.isEmpty ? "创建场景…" : "管理场景…",
+            let manage = NSMenuItem(title: scenes.scenes.isEmpty ? L10n.t("创建场景…") : L10n.t("管理场景…"),
                 action: #selector(openSceneEditor), keyEquivalent: "")
             manage.target = self
             menu.addItem(manage)
             menu.addItem(.separator())
         }
         // Fails loudly, succeeds quietly: the menu itself already shows the resulting state.
-        let toggle = NSMenuItem(title: "切换降噪 / 通透", action: #selector(Buds.quickToggleFromMenu), keyEquivalent: "")
+        let toggle = NSMenuItem(title: L10n.t("切换降噪 / 通透"), action: #selector(Buds.quickToggleFromMenu), keyEquivalent: "")
         toggle.target = buds
         toggle.isEnabled = buds.canQuickNoiseControl
         menu.addItem(toggle)
@@ -57,7 +60,10 @@ final class QuickControlMenu: NSObject {
         }
         menu.addItem(.separator())
         for level in ANCLevel.allCases {
-            let item = NSMenuItem(title: "降噪强度：\(level.label)", action: #selector(Buds.chooseANCLevel(_:)), keyEquivalent: "")
+            let item = NSMenuItem(
+                title: L10n.pick(zh: "降噪强度：\(level.label)", en: "ANC Depth: \(level.label)", ru: "Уровень ANC: \(level.label)"),
+                action: #selector(Buds.chooseANCLevel(_:)),
+                keyEquivalent: "")
             item.target = buds
             item.representedObject = level.rawValue
             item.state = buds.mode == .noiseCancellation && buds.ancLevel == level

@@ -63,7 +63,7 @@ public struct SceneDefinition: Codable, Equatable, Identifiable, Sendable {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...24).contains(trimmed.count) else { return .invalidName }
         guard revision > 0, !icon.isEmpty else { return .invalidMetadata }
-        guard profile == .encoAir5Pro else { return .unsupportedProfile }
+        guard profile.supportsCustomEqualizer else { return .unsupportedProfile }
         guard !isAllKeep else { return .allKeep }
         if case .customSnapshot(let snapshot) = eq {
             guard snapshot.draft != nil,

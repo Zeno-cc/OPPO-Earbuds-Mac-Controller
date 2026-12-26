@@ -1,4 +1,5 @@
 import Foundation
+import BudsCore
 import Observation
 
 @MainActor
@@ -11,14 +12,14 @@ enum DiagnosticExportPhase: Equatable {
     var isBusy: Bool { self == .preparing || self == .choosingDestination || self == .saving }
     var message: String {
         switch self {
-        case .idle: return "普通导出仅含脱敏诊断，不含原始追踪"
-        case .preparing: return "正在生成诊断预览"
-        case .preview: return "请核对下方 JSON；保存将使用完全相同的内容"
-        case .choosingDestination: return "请选择诊断文件去向"
-        case .saving: return "正在保存本地诊断文件"
-        case .saved: return "本地诊断文件已保存"
-        case .cancelled: return "已取消保存，未写入诊断文件"
-        case .failed: return "诊断文件未保存，请重试或重新选择去向"
+        case .idle: return L10n.t("普通导出仅含脱敏诊断，不含原始追踪")
+        case .preparing: return L10n.t("正在生成诊断预览")
+        case .preview: return L10n.t("请核对下方 JSON；保存将使用完全相同的内容")
+        case .choosingDestination: return L10n.t("请选择诊断文件去向")
+        case .saving: return L10n.t("正在保存本地诊断文件")
+        case .saved: return L10n.t("本地诊断文件已保存")
+        case .cancelled: return L10n.t("已取消保存，未写入诊断文件")
+        case .failed: return L10n.t("诊断文件未保存，请重试或重新选择去向")
         }
     }
 }

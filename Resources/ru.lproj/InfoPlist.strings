@@ -1,0 +1,3 @@
+"CFBundleName" = "OPPO Earbuds Control";
+"CFBundleDisplayName" = "OPPO Earbuds Control";
+"NSBluetoothAlwaysUsageDescription" = "OPPO Earbuds Control использует Bluetooth для чтения заряда наушников и переключения режимов шумоподавления.";

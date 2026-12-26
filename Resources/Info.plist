@@ -14,6 +14,12 @@
 	<string>OPPO 耳机控制</string>
 	<key>CFBundleDisplayName</key>
 	<string>OPPO 耳机控制</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ru</string>
+		<string>zh_CN</string>
+	</array>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -22,6 +28,8 @@
 	<string>1.8.0</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
+	<key>LSUIElement</key>
+	<true/>
 	<!-- Without this string the Bluetooth TCC prompt never appears and RFCOMM
 	     silently fails. -->
 	<key>NSBluetoothAlwaysUsageDescription</key>

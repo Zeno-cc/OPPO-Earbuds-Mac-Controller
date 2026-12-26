@@ -29,11 +29,11 @@ struct BatteryStripView: View {
             let earState = EarStatePresentation(placement: buds.placement)
             if earState.left != nil || earState.right != nil {
                 HStack {
-                    Text(earState.left ?? "左耳 · 状态待确认")
+                    Text(earState.left ?? L10n.t("左耳 · 状态待确认"))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentTransition(.opacity)
                         .animation(MotionTokens.feedback, value: earState.left)
-                    Text(earState.right ?? "右耳 · 状态待确认")
+                    Text(earState.right ?? L10n.t("右耳 · 状态待确认"))
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .contentTransition(.opacity)
                         .animation(MotionTokens.feedback, value: earState.right)
@@ -60,12 +60,12 @@ struct BatteryStripView: View {
                     batteryItem(item)
                 }
                 if !items.contains(where: { $0.kind == .enclosure }) {
-                    Text("盒 —")
+                    Text(L10n.t("盒 —"))
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel("充电盒电量未知")
-                        .help("充电盒电量未知")
+                        .accessibilityLabel(L10n.t("充电盒电量未知"))
+                        .help(L10n.t("充电盒电量未知"))
                 }
             }
             .frame(maxWidth: .infinity)
@@ -77,8 +77,8 @@ struct BatteryStripView: View {
         let isCharging = item.reading.isCharging == true
         let isStowed = item.placement == .inCase
         let accessibilityDescription = level.map {
-            "\(item.accessibilityName)电量\($0)%\(isCharging ? "，正在充电" : "")"
-                + (isStowed ? "，位于充电盒内" : "")
+            "\(item.accessibilityName)电量\($0)%\(isCharging ? L10n.t("，正在充电") : "")"
+                + (isStowed ? L10n.t("，位于充电盒内") : "")
         } ?? "\(item.accessibilityName)电量未知"
 
         return HStack(spacing: PanelDesignTokens.spacing4) {
@@ -121,7 +121,7 @@ struct BatteryStripView: View {
         case .loading:
             HStack(spacing: PanelDesignTokens.spacing8) {
                 ProgressView().controlSize(.small)
-                Text("正在读取电量…")
+                Text(L10n.t("正在读取电量…"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -134,7 +134,7 @@ struct BatteryStripView: View {
                     .lineLimit(1)
                     .help(message)
                 Spacer(minLength: PanelDesignTokens.spacing8)
-                Button("重试") { buds.refreshBattery(force: true) }
+                Button(L10n.t("重试")) { buds.refreshBattery(force: true) }
                     .controlSize(.small)
             }
         case .ready, .unknown, .unsupported:

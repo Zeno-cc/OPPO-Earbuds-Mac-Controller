@@ -55,9 +55,9 @@ struct LocalEQDeletion {
             return ids.contains(id)
         }.map(\.name)
         func summary(_ items: [String]) -> String {
-            items.prefix(4).joined(separator: "、") + (items.count > 4 ? "等" : "")
+            items.prefix(4).joined(separator: "、") + (items.count > 4 ? L10n.t("等") : "")
         }
-        let references = scenes.isEmpty ? "无场景引用。" : "\(scenes.count) 个引用场景将保留快照（\(summary(scenes))）。"
+        let references = scenes.isEmpty ? L10n.t("无场景引用。") : "\(scenes.count) 个引用场景将保留快照（\(summary(scenes))）。"
         return "仅从 Mac 删除：\(summary(names))。\n\(references)\n保留当前草稿，不影响耳机曲线。"
     }
 }
@@ -85,12 +85,12 @@ final class LocalEqualizerStore: Sendable {
         case notFound, staleRevision, writeFailed(String)
         var errorDescription: String? {
             switch self {
-            case .invalidCurve: return "方案无效：名称不能为空且最多 212 字节，十段增益须在 ±6 dB 内。"
-            case .invalidStorage: return "本地库无法读取；原数据已保留，请导出恢复副本。"
+            case .invalidCurve: return L10n.t("方案无效：名称不能为空且最多 212 字节，十段增益须在 ±6 dB 内。")
+            case .invalidStorage: return L10n.t("本地库无法读取；原数据已保留，请导出恢复副本。")
             case .futureSchema(let version): return "本地库版本 \(version) 需要较新版应用；已进入只读恢复，未降级或覆盖。"
             case .readOnly(let reason): return reason
-            case .notFound: return "方案或场景已删除，请重新载入。"
-            case .staleRevision: return "本地库已变化，请重新载入或重新预览后保存。"
+            case .notFound: return L10n.t("方案或场景已删除，请重新载入。")
+            case .staleRevision: return L10n.t("本地库已变化，请重新载入或重新预览后保存。")
             case .writeFailed(let reason): return "本地保存未确认：\(reason)。数据已保留，请重读本地库。"
             }
         }

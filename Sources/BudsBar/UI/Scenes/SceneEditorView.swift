@@ -8,19 +8,19 @@ enum SceneEditorTemplate: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .focus: return "专注"
-        case .music: return "听歌（先选择 EQ）"
-        case .game: return "游戏"
-        case .conversation: return "交流"
+        case .focus: return L10n.t("专注")
+        case .music: return L10n.t("听歌（先选择 EQ）")
+        case .game: return L10n.t("游戏")
+        case .conversation: return L10n.t("交流")
         }
     }
     func make(order: Int) -> SceneDefinition {
         switch self {
-        case .focus: return SceneDefinition(name: "专注", icon: "moon.fill", order: order,
+        case .focus: return SceneDefinition(name: L10n.t("专注"), icon: "moon.fill", order: order,
             noise: .ancLevel(.max), gameMode: .enabled(false))
-        case .music: return SceneDefinition(name: "听歌", icon: "music.note", order: order, gameMode: .enabled(false))
-        case .game: return SceneDefinition(name: "游戏", icon: "gamecontroller", order: order, gameMode: .enabled(true))
-        case .conversation: return SceneDefinition(name: "交流", icon: "person.2", order: order, noise: .mode(.transparency))
+        case .music: return SceneDefinition(name: L10n.t("听歌"), icon: "music.note", order: order, gameMode: .enabled(false))
+        case .game: return SceneDefinition(name: L10n.t("游戏"), icon: "gamecontroller", order: order, gameMode: .enabled(true))
+        case .conversation: return SceneDefinition(name: L10n.t("交流"), icon: "person.2", order: order, noise: .mode(.transparency))
         }
     }
 }
@@ -48,8 +48,8 @@ enum SceneEditorNoiseChoice: String, CaseIterable, Identifiable {
     }
     var title: String {
         switch target {
-        case .keep: return "保持不变"
-        case .mode(let mode): return mode == .noiseCancellation ? "仅进入降噪（不指定强度）" : mode.label
+        case .keep: return L10n.t("保持不变")
+        case .mode(let mode): return mode == .noiseCancellation ? L10n.t("仅进入降噪（不指定强度）") : mode.label
         case .ancLevel(let level): return level.label
         }
     }
@@ -59,7 +59,7 @@ enum SceneEditorNoiseChoice: String, CaseIterable, Identifiable {
 enum SceneEditorGameChoice: String, CaseIterable, Identifiable {
     case keep, on, off
     var id: String { rawValue }
-    var title: String { self == .keep ? "保持不变" : self == .on ? "开启" : "关闭" }
+    var title: String { self == .keep ? L10n.t("保持不变") : self == .on ? L10n.t("开启") : L10n.t("关闭") }
     var target: SceneGameModeTarget { self == .keep ? .keep : .enabled(self == .on) }
     init(target: SceneGameModeTarget) { self = Self.allCases.first(where: { $0.target == target }) ?? .keep }
 }
@@ -102,7 +102,7 @@ final class SceneEditorModel {
     }
     var isDirty: Bool { draft != nil && draft != baseline }
     var localFeedback: String? {
-        isDirty ? "草稿有未保存的更改；保存只写入 Mac，不应用耳机。" : message
+        isDirty ? L10n.t("草稿有未保存的更改；保存只写入 Mac，不应用耳机。") : message
     }
     var connected: Bool { coordinator.observation?.connectionState == .ready }
     var preparationBusy: Bool {
@@ -113,13 +113,13 @@ final class SceneEditorModel {
     }
     var validationMessage: String? {
         guard let draft else { return nil }
-        if requiresMusicEQ && draft.eq == .keep { return "听歌模板请先选择预设或本地 EQ 方案。" }
+        if requiresMusicEQ && draft.eq == .keep { return L10n.t("听歌模板请先选择预设或本地 EQ 方案。") }
         switch draft.validationError {
-        case .invalidName: return "名称去除首尾空白后须为 1–24 个字符。"
-        case .allKeep: return "至少选择一项设置，不能全部保持不变。"
-        case .invalidEQSnapshot: return "EQ 快照无效，请重新选择本地方案。"
-        case .invalidMetadata: return "请选择图标，并重新载入场景版本。"
-        case .unsupportedProfile: return "场景仅支持 Air5 Pro。"
+        case .invalidName: return L10n.t("名称去除首尾空白后须为 1–24 个字符。")
+        case .allKeep: return L10n.t("至少选择一项设置，不能全部保持不变。")
+        case .invalidEQSnapshot: return L10n.t("EQ 快照无效，请重新选择本地方案。")
+        case .invalidMetadata: return L10n.t("请选择图标，并重新载入场景版本。")
+        case .unsupportedProfile: return L10n.t("场景仅支持 Air5 Pro。")
         case nil: return nil
         }
     }
@@ -157,7 +157,7 @@ final class SceneEditorModel {
     }
 
     func request(_ destination: SceneEditorDestination) {
-        guard !localBusy else { error = "正在保存本地更改，请稍候。"; return }
+        guard !localBusy else { error = L10n.t("正在保存本地更改，请稍候。"); return }
         if case .scene(let id) = destination, draft?.id == id { return }
         if isDirty { pendingDestination = destination }
         else { perform(destination) }
@@ -203,11 +203,11 @@ final class SceneEditorModel {
         case .copy(let id):
             guard let scene = scenes.first(where: { $0.id == id }) else { return }
             baseline = nil
-            draft = SceneDefinition(name: String(scene.name.prefix(21)) + " 副本", icon: scene.icon,
+            draft = SceneDefinition(name: String(scene.name.prefix(21)) + L10n.t(" 副本"), icon: scene.icon,
                 order: (scenes.map(\.order).max() ?? -1) + 1, noise: scene.noise, eq: scene.eq, gameMode: scene.gameMode)
             requiresMusicEQ = false
             preparationTarget = nil
-            message = "副本尚未保存；保存只写入 Mac。"
+            message = L10n.t("副本尚未保存；保存只写入 Mac。")
         case .delete(let id): deleteCandidate = id
         case .close: closeWindow?()
         }
@@ -223,7 +223,7 @@ final class SceneEditorModel {
     @discardableResult
     func save(apply: Bool = false) async -> Bool {
         guard canSave, let submitted = draft else { error = validationMessage ?? readOnlyReason; return false }
-        if apply && !canApply { error = "请先连接 Air5 Pro，并完成自定义 EQ 预配置。"; return false }
+        if apply && !canApply { error = L10n.t("请先连接 Air5 Pro，并完成自定义 EQ 预配置。"); return false }
         localBusy = true
         error = nil
         defer { localBusy = false }
@@ -232,10 +232,10 @@ final class SceneEditorModel {
             baseline = saved
             draft = saved
             requiresMusicEQ = false
-            message = "已保存到 Mac。"
+            message = L10n.t("已保存到 Mac。")
             if apply {
                 guard connected, customEQReady else {
-                    error = "已保存到 Mac；连接或 EQ 绑定已变化，未应用到耳机。"
+                    error = L10n.t("已保存到 Mac；连接或 EQ 绑定已变化，未应用到耳机。")
                     return true
                 }
                 let run = coordinator.apply(saved, source: "scene-manager")
@@ -259,7 +259,7 @@ final class SceneEditorModel {
                 draft = nil
                 if let first = scenes.first { select(first) }
             }
-            message = "场景已从 Mac 删除，耳机曲线保留。"
+            message = L10n.t("场景已从 Mac 删除，耳机曲线保留。")
         } catch { self.error = error.localizedDescription }
     }
 
@@ -298,7 +298,7 @@ final class SceneEditorModel {
                     baseline = saved
                 }
             }
-            message = "列表已保存到 Mac。"
+            message = L10n.t("列表已保存到 Mac。")
         } catch { self.error = error.localizedDescription }
     }
 
@@ -310,7 +310,7 @@ final class SceneEditorModel {
     func updateSourceSnapshot() {
         guard let draft, case .customSnapshot(let snapshot) = draft.eq, let id = snapshot.sourceSchemeID else { return }
         chooseScheme(id)
-        message = "草稿已载入来源方案的新内容；保存后才更新场景。"
+        message = L10n.t("草稿已载入来源方案的新内容；保存后才更新场景。")
     }
 
     func prepareEQ() {
@@ -329,12 +329,12 @@ final class SceneEditorModel {
     func activateEQ(_ id: UInt8) {
         guard let draft, currentPreparation, !deviceWriteBlocked else { return }
         if !coordinator.selectAndActivateBinding(for: draft, curveID: id) {
-            error = "预配置已变化，请重新读取候选曲线。"
+            error = L10n.t("预配置已变化，请重新读取候选曲线。")
         }
     }
     func createEQ() {
         guard let draft, currentPreparation, createdCurve == nil, !deviceWriteBlocked else { return }
-        if !coordinator.createAndActivateBinding(for: draft) { error = "请重新读取后再新增并启用。" }
+        if !coordinator.createAndActivateBinding(for: draft) { error = L10n.t("请重新读取后再新增并启用。") }
     }
     func retryCreatedActivation() {
         guard let curve = createdCurve, !deviceWriteBlocked else { recoveryID = nil; return }
@@ -351,7 +351,7 @@ final class SceneEditorModel {
         if let recoveryID, case .candidates(let candidates) = coordinator.bindingPreparation {
             self.recoveryID = nil
             if candidates.contains(where: { $0.id == recoveryID }) { activateEQ(recoveryID) }
-            else { error = "已创建的曲线 ID 不在当前列表中；请核对耳机曲线，不会再次创建。" }
+            else { error = L10n.t("已创建的曲线 ID 不在当前列表中；请核对耳机曲线，不会再次创建。") }
         }
     }
 }
@@ -374,8 +374,8 @@ struct SceneEditorView: View {
                     VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
                         if model.draft != nil { form.disabled(model.localBusy) }
                         else {
-                            ContentUnavailableView("创建你的场景", systemImage: "slider.horizontal.3",
-                                description: Text("从空白或模板开始；模板不会自动应用到耳机。"))
+                            ContentUnavailableView(L10n.t("创建你的场景"), systemImage: "slider.horizontal.3",
+                                description: Text(L10n.t("从空白或模板开始；模板不会自动应用到耳机。")))
                         }
                     }
                     .padding(PanelDesignTokens.contentInset)
@@ -408,16 +408,16 @@ struct SceneEditorView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
             HStack {
-                Text("场景").font(PanelDesignTokens.sectionTitleFont)
+                Text(L10n.t("场景")).font(PanelDesignTokens.sectionTitleFont)
                 Spacer()
                 Menu {
-                    Button("空白场景") { model.request(.new(nil)) }
+                    Button(L10n.t("空白场景")) { model.request(.new(nil)) }
                     Divider()
                     ForEach(SceneEditorTemplate.allCases) { template in
                         Button(template.title) { model.request(.new(template)) }
                     }
                 } label: { Image(systemName: "plus") }
-                .accessibilityLabel("新建场景或选择模板")
+                .accessibilityLabel(L10n.t("新建场景或选择模板"))
                 .disabled(model.localBusy || model.readOnlyReason != nil)
             }
             ScrollView {
@@ -436,18 +436,18 @@ struct SceneEditorView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(scene.name + "场景")
-                            .accessibilityValue(model.draft?.id == scene.id ? "已选择" : "未选择")
+                            .accessibilityLabel(scene.name + L10n.t("场景"))
+                            .accessibilityValue(model.draft?.id == scene.id ? L10n.t("已选择") : L10n.t("未选择"))
                             .help(scene.name)
                             HStack(spacing: PanelDesignTokens.spacing8) {
                                 Button { Task { await model.setFavorite(scene.id, !scene.isFavorite) } } label: {
                                     Image(systemName: scene.isFavorite ? "star.fill" : "star")
-                                }.accessibilityLabel(scene.isFavorite ? "取消收藏" : "收藏场景")
+                                }.accessibilityLabel(scene.isFavorite ? L10n.t("取消收藏") : L10n.t("收藏场景"))
                                 Button { Task { await model.move(scene.id, by: -1) } } label: { Image(systemName: "arrow.up") }
-                                    .accessibilityLabel("上移" + scene.name)
+                                    .accessibilityLabel(L10n.t("上移") + scene.name)
                                     .disabled(model.scenes.first?.id == scene.id)
                                 Button { Task { await model.move(scene.id, by: 1) } } label: { Image(systemName: "arrow.down") }
-                                    .accessibilityLabel("下移" + scene.name)
+                                    .accessibilityLabel(L10n.t("下移") + scene.name)
                                     .disabled(model.scenes.last?.id == scene.id)
                             }
                             .buttonStyle(.borderless)
@@ -460,7 +460,7 @@ struct SceneEditorView: View {
                     }
                 }
             }
-            Button("刷新本地库") { Task { await model.load() } }.disabled(model.localBusy)
+            Button(L10n.t("刷新本地库")) { Task { await model.load() } }.disabled(model.localBusy)
         }
         .padding(PanelDesignTokens.spacing12)
         .frame(maxHeight: .infinity)
@@ -468,30 +468,30 @@ struct SceneEditorView: View {
 
     private var form: some View {
         VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
-            Text(model.baseline == nil ? "新建场景" : "编辑场景")
+            Text(model.baseline == nil ? L10n.t("新建场景") : L10n.t("编辑场景"))
                 .font(PanelDesignTokens.sectionTitleFont)
             if !model.connected || !buds.supportsCustomEqualizer {
-                Label("离线管理可用；应用场景请先连接 Air5 Pro。", systemImage: "externaldrive.badge.wifi")
+                Label(L10n.t("离线管理可用；应用场景请先连接 Air5 Pro。"), systemImage: "externaldrive.badge.wifi")
                     .foregroundStyle(.secondary)
             }
             if let reason = model.readOnlyReason { Label(reason, systemImage: "lock").foregroundStyle(.red) }
-            TextField("场景名称（1–24 个字符）", text: field(\.name, fallback: ""))
+            TextField(L10n.t("场景名称（1–24 个字符）"), text: field(\.name, fallback: ""))
                 .textFieldStyle(.roundedBorder).focused($nameFocused)
                 .onSubmit { Task { await model.saveShortcut() } }
-            Picker("图标", selection: field(\.icon, fallback: "slider.horizontal.3")) {
+            Picker(L10n.t("图标"), selection: field(\.icon, fallback: "slider.horizontal.3")) {
                 ForEach(["slider.horizontal.3", "moon.fill", "bed.double.fill", "music.note", "gamecontroller", "person.2", "headphones"], id: \.self) {
                     Label(iconTitle($0), systemImage: $0).tag($0)
                 }
             }
-            .help("睡眠图标优先使用睡眠动效。换回其他图标后，依次按游戏、EQ、通勤、专注和听歌模板选择动效。")
+            .help(L10n.t("睡眠图标优先使用睡眠动效。换回其他图标后，依次按游戏、EQ、通勤、专注和听歌模板选择动效。"))
             PanelDivider()
-            Picker("降噪", selection: Binding(
+            Picker(L10n.t("降噪"), selection: Binding(
                 get: { SceneEditorNoiseChoice(target: model.draft?.noise ?? .keep) },
                 set: { model.draft?.noise = $0.target })) {
                 ForEach(SceneEditorNoiseChoice.allCases) { Text($0.title).tag($0) }
             }
             eqEditor
-            Picker("游戏模式", selection: Binding(
+            Picker(L10n.t("游戏模式"), selection: Binding(
                 get: { SceneEditorGameChoice(target: model.draft?.gameMode ?? .keep) },
                 set: { model.draft?.gameMode = $0.target })) {
                 ForEach(SceneEditorGameChoice.allCases) { Text($0.title).tag($0) }
@@ -501,8 +501,8 @@ struct SceneEditorView: View {
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("复制为新场景") { model.request(.copy(draft.id)) }.disabled(model.baseline == nil)
-                    Button("删除场景", role: .destructive) { model.request(.delete(draft.id)) }.disabled(model.baseline == nil)
+                    Button(L10n.t("复制为新场景")) { model.request(.copy(draft.id)) }.disabled(model.baseline == nil)
+                    Button(L10n.t("删除场景"), role: .destructive) { model.request(.delete(draft.id)) }.disabled(model.baseline == nil)
                 }
                 .disabled(model.localBusy || model.readOnlyReason != nil)
             }
@@ -513,26 +513,26 @@ struct SceneEditorView: View {
     private var eqEditor: some View {
         VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
             Menu {
-                Button("保持不变") { model.draft?.eq = .keep }
+                Button(L10n.t("保持不变")) { model.draft?.eq = .keep }
                 ForEach(EQPreset.allCases) { preset in
                     Button(preset.label) { model.draft?.eq = .preset(preset) }
                 }
                 Divider()
-                ForEach(model.schemes) { scheme in Button("本地：" + scheme.name) { model.chooseScheme(scheme.id) } }
+                ForEach(model.schemes) { scheme in Button(L10n.t("本地：") + scheme.name) { model.chooseScheme(scheme.id) } }
             } label: { Label(eqTitle, systemImage: "slider.horizontal.3") }
-            .accessibilityLabel("选择 EQ 目标，当前" + eqTitle)
+            .accessibilityLabel(L10n.t("选择 EQ 目标，当前") + eqTitle)
             if let draft = model.draft, case .customSnapshot(let snapshot) = draft.eq {
-                Text("使用保存时快照：" + snapshot.name).font(.callout)
+                Text(L10n.t("使用保存时快照：") + snapshot.name).font(.callout)
                 switch model.sourceStatus {
                 case .updateAvailable:
-                    HStack { Text("来源方案已更新。"); Button("更新草稿快照") { model.updateSourceSnapshot() } }
-                case .deleted: Text("来源方案已删除；本场景的快照仍保留。").foregroundStyle(.secondary)
+                    HStack { Text(L10n.t("来源方案已更新。")); Button(L10n.t("更新草稿快照")) { model.updateSourceSnapshot() } }
+                case .deleted: Text(L10n.t("来源方案已删除；本场景的快照仍保留。")).foregroundStyle(.secondary)
                 default: EmptyView()
                 }
                 if model.customEQReady {
-                    Label("当前会话的 EQ 已就绪", systemImage: "checkmark.circle")
-                } else { Text("需先配置到耳机；本地保存不会自动新增曲线。").foregroundStyle(.secondary) }
-                Button("读取耳机曲线并配置") { model.prepareEQ() }
+                    Label(L10n.t("当前会话的 EQ 已就绪"), systemImage: "checkmark.circle")
+                } else { Text(L10n.t("需先配置到耳机；本地保存不会自动新增曲线。")).foregroundStyle(.secondary) }
+                Button(L10n.t("读取耳机曲线并配置")) { model.prepareEQ() }
                     .disabled(!model.connected || !buds.supportsCustomEqualizer || model.validationMessage != nil
                               || model.preparationBusy || coordinator.isRunning)
                 if model.currentPreparation { bindingControls }
@@ -542,13 +542,13 @@ struct SceneEditorView: View {
 
     @ViewBuilder private var bindingControls: some View {
         switch coordinator.bindingPreparation {
-        case .refreshing: Label("正在读取完整曲线列表…", systemImage: "arrow.triangle.2.circlepath")
-        case .activating: Label("正在启用所选曲线，等待读回确认…", systemImage: "hourglass")
-        case .creating: Label("正在新增并确认启用…", systemImage: "hourglass")
+        case .refreshing: Label(L10n.t("正在读取完整曲线列表…"), systemImage: "arrow.triangle.2.circlepath")
+        case .activating: Label(L10n.t("正在启用所选曲线，等待读回确认…"), systemImage: "hourglass")
+        case .creating: Label(L10n.t("正在新增并确认启用…"), systemImage: "hourglass")
         case .candidates(let curves):
-            Text("选择要使用的耳机曲线 ID；相同内容也需明确选择。").font(.callout)
+            Text(L10n.t("选择要使用的耳机曲线 ID；相同内容也需明确选择。")).font(.callout)
             ForEach(curves, id: \.id) { curve in
-                Button("ID \(curve.id) · \(curve.name) · \(curve.isSelected ? "已选中，确认使用" : "选择并启用")") {
+                Button("ID \(curve.id) · \(curve.name) · \(curve.isSelected ? L10n.t("已选中，确认使用") : L10n.t("选择并启用"))") {
                     model.activateEQ(curve.id)
                 }
                 .disabled(model.deviceWriteBlocked)
@@ -556,21 +556,21 @@ struct SceneEditorView: View {
             }
         case .needsCreation:
             if model.createdCurve == nil {
-                Button("新增并启用到耳机") { model.createEQ() }.disabled(model.deviceWriteBlocked)
+                Button(L10n.t("新增并启用到耳机")) { model.createEQ() }.disabled(model.deviceWriteBlocked)
             }
-            else { Text("已创建曲线未在当前列表中，先核对曲线；不会重复新增。").foregroundStyle(.red) }
+            else { Text(L10n.t("已创建曲线未在当前列表中，先核对曲线；不会重复新增。")).foregroundStyle(.red) }
         case .failed(let failure): Text(ScenePresentation.failure(failure)).foregroundStyle(.red)
         case .bound:
-            if !model.customEQReady { Text("绑定或当前会话已变化，请重新配置。").foregroundStyle(.secondary) }
+            if !model.customEQReady { Text(L10n.t("绑定或当前会话已变化，请重新配置。")).foregroundStyle(.secondary) }
         case .idle: EmptyView()
         }
         if let curve = model.createdCurve {
             Text("已创建 ID \(curve.id)，启用尚未确认。").foregroundStyle(.secondary)
-            Button("重新读取并启用已创建曲线") { model.retryCreatedActivation() }
+            Button(L10n.t("重新读取并启用已创建曲线")) { model.retryCreatedActivation() }
                 .disabled(!model.connected || model.validationMessage != nil || model.preparationBusy
                           || coordinator.isRunning || model.deviceWriteBlocked)
         }
-        if model.preparationBusy { Button("停止后续配置") { coordinator.cancel() } }
+        if model.preparationBusy { Button(L10n.t("停止后续配置")) { coordinator.cancel() } }
     }
 
     @ViewBuilder private var runDetails: some View {
@@ -582,14 +582,14 @@ struct SceneEditorView: View {
                 Text(ScenePresentation.status(state)).font(.callout).lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !state.phase.isTerminal {
-                    Button("取消后续设置") { coordinator.cancel() }
+                    Button(L10n.t("取消后续设置")) { coordinator.cancel() }
                 } else if state.phase != .completed, state.sceneID == model.draft?.id {
-                    Button("重新应用") { Task { await model.save(apply: true) } }.disabled(!model.canApply)
+                    Button(L10n.t("重新应用")) { Task { await model.save(apply: true) } }.disabled(!model.canApply)
                 }
             }
             .frame(height: 42)
             .animation(MotionTokens.state(reduceMotion: reduceMotion), value: state.phase)
-            Button(showDetails ? "收起执行详情" : "查看执行详情") { showDetails.toggle() }
+            Button(showDetails ? L10n.t("收起执行详情") : L10n.t("查看执行详情")) { showDetails.toggle() }
             if showDetails {
                 ForEach(Array(state.steps.enumerated()), id: \.offset) { _, step in
                     Text("\(featureTitle(step.action.feature))：\(stepTitle(step.phase))")
@@ -606,30 +606,30 @@ struct SceneEditorView: View {
                 else if let validation = model.validationMessage { Text(validation).foregroundStyle(.secondary) }
             }
             if model.pendingDestination != nil {
-                Text("草稿有未保存的更改。保存只写入 Mac，不应用耳机。")
+                Text(L10n.t("草稿有未保存的更改。保存只写入 Mac，不应用耳机。"))
                 HStack {
-                    Button("保存更改") { Task { await model.resolveUnsaved(.save) } }
+                    Button(L10n.t("保存更改")) { Task { await model.resolveUnsaved(.save) } }
                         .keyboardShortcut(.defaultAction).disabled(!model.canSave)
-                    Button("放弃更改") { Task { await model.resolveUnsaved(.discard) } }.disabled(model.localBusy)
-                    Button("继续编辑") { Task { await model.resolveUnsaved(.keepEditing) } }
+                    Button(L10n.t("放弃更改")) { Task { await model.resolveUnsaved(.discard) } }.disabled(model.localBusy)
+                    Button(L10n.t("继续编辑")) { Task { await model.resolveUnsaved(.keepEditing) } }
                 }
             } else if let id = model.deleteCandidate {
-                Text("删除“\(model.scenes.first(where: { $0.id == id })?.name ?? "场景")”？耳机曲线不会删除。")
+                Text("删除“\(model.scenes.first(where: { $0.id == id })?.name ?? L10n.t("场景"))”？耳机曲线不会删除。")
                 HStack {
-                    Button("删除", role: .destructive) { Task { await model.deleteConfirmed() } }.disabled(model.localBusy)
-                    Button("保留场景") { model.cancelDeletion() }.keyboardShortcut(.defaultAction)
+                    Button(L10n.t("删除"), role: .destructive) { Task { await model.deleteConfirmed() } }.disabled(model.localBusy)
+                    Button(L10n.t("保留场景")) { model.cancelDeletion() }.keyboardShortcut(.defaultAction)
                 }
             } else {
                 if let error = model.error { Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
                 else if let validation = model.validationMessage { Text(validation).foregroundStyle(.secondary) }
                 else if let feedback = model.localFeedback { Text(feedback).foregroundStyle(.secondary) }
                 HStack {
-                    if model.localBusy { ProgressView().controlSize(.small); Text("正在处理本地库…") }
+                    if model.localBusy { ProgressView().controlSize(.small); Text(L10n.t("正在处理本地库…")) }
                     Spacer(minLength: 0)
-                    Button("关闭") { model.request(.close) }.disabled(model.localBusy)
-                    Button("保存到 Mac") { Task { await model.save() } }
+                    Button(L10n.t("关闭")) { model.request(.close) }.disabled(model.localBusy)
+                    Button(L10n.t("保存到 Mac")) { Task { await model.save() } }
                         .keyboardShortcut("s", modifiers: .command).disabled(!model.canSave)
-                    Button("保存并应用") { Task { await model.save(apply: true) } }
+                    Button(L10n.t("保存并应用")) { Task { await model.save(apply: true) } }
                         .buttonStyle(.borderedProminent)
                         .disabled(!model.canApply || !buds.supportsCustomEqualizer)
                 }
@@ -646,49 +646,49 @@ struct SceneEditorView: View {
     private var eqTitle: String {
         switch model.draft?.eq {
         case .preset(let value): return "EQ：" + value.label
-        case .customSnapshot(let value): return "EQ：本地快照 " + value.name
-        default: return "EQ：保持不变"
+        case .customSnapshot(let value): return L10n.t("EQ：本地快照 ") + value.name
+        default: return L10n.t("EQ：保持不变")
         }
     }
     private func iconTitle(_ symbol: String) -> String {
         switch symbol {
-        case "bed.double.fill": return "睡眠（使用睡眠动效）"
-        case "moon.fill": return "专注"
-        case "music.note": return "音乐"
-        case "gamecontroller": return "游戏"
-        case "person.2": return "交流"
-        case "headphones": return "耳机"
-        default: return "设置"
+        case "bed.double.fill": return L10n.t("睡眠（使用睡眠动效）")
+        case "moon.fill": return L10n.t("专注")
+        case "music.note": return L10n.t("音乐")
+        case "gamecontroller": return L10n.t("游戏")
+        case "person.2": return L10n.t("交流")
+        case "headphones": return L10n.t("耳机")
+        default: return L10n.t("设置")
         }
     }
     private func featureTitle(_ feature: ControlFeature) -> String {
-        switch feature { case .equalizer: return "EQ"; case .noise: return "降噪"; case .gameMode: return "游戏模式" }
+        switch feature { case .equalizer: return "EQ"; case .noise: return L10n.t("降噪"); case .gameMode: return L10n.t("游戏模式") }
     }
     private func stepTitle(_ phase: SceneStepPhase) -> String {
         switch phase {
-        case .planned: return "待执行"
-        case .unchanged: return "新鲜观测已满足，无需修改"
-        case .queued: return "等待发送"
-        case .sent: return "已发送，等待确认"
-        case .confirmed: return "已确认"
-        case .unconfirmed: return "未确认"
-        case .failed: return "失败"
-        case .skipped: return "未执行"
+        case .planned: return L10n.t("待执行")
+        case .unchanged: return L10n.t("新鲜观测已满足，无需修改")
+        case .queued: return L10n.t("等待发送")
+        case .sent: return L10n.t("已发送，等待确认")
+        case .confirmed: return L10n.t("已确认")
+        case .unconfirmed: return L10n.t("未确认")
+        case .failed: return L10n.t("失败")
+        case .skipped: return L10n.t("未执行")
         }
     }
 
     private func preparationAnnouncement(_ phase: SceneBindingPreparation) -> String? {
         switch phase {
         case .idle: return nil
-        case .refreshing: return "正在读取当前场景的耳机 EQ 曲线。"
-        case .activating: return "正在提交所选 EQ 的启用，等待耳机确认。"
-        case .creating: return "正在提交 EQ 新增并启用，等待耳机确认。"
+        case .refreshing: return L10n.t("正在读取当前场景的耳机 EQ 曲线。")
+        case .activating: return L10n.t("正在提交所选 EQ 的启用，等待耳机确认。")
+        case .creating: return L10n.t("正在提交 EQ 新增并启用，等待耳机确认。")
         case .candidates(let curves): return "已读取 \(curves.count) 条同内容候选，请明确选择曲线 ID。"
         case .needsCreation:
-            return model.createdCurve == nil ? "未找到可用曲线，请明确选择新增并启用。"
-                : "已创建的曲线不在当前列表中，请核对；不会重复新增。"
-        case .bound: return model.customEQReady ? "当前场景的 EQ 绑定已确认。" : nil
-        case .failed(let failure): return "当前场景 EQ 预配置失败。" + ScenePresentation.failure(failure)
+            return model.createdCurve == nil ? L10n.t("未找到可用曲线，请明确选择新增并启用。")
+                : L10n.t("已创建的曲线不在当前列表中，请核对；不会重复新增。")
+        case .bound: return model.customEQReady ? L10n.t("当前场景的 EQ 绑定已确认。") : nil
+        case .failed(let failure): return L10n.t("当前场景 EQ 预配置失败。") + ScenePresentation.failure(failure)
         }
     }
 

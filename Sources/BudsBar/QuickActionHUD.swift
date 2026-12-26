@@ -110,21 +110,21 @@ final class QuickActionHUDController {
 
     func receiveIntent(_ receipt: CommandReceipt) {
         guard receipt.feature == .gameMode || receipt.feature == .noise else { return }
-        let name = receipt.feature == .gameMode ? "游戏模式" : "降噪模式"
+        let name = receipt.feature == .gameMode ? L10n.t("游戏模式") : L10n.t("降噪模式")
         if receipt.stage == .accepted {
             guard visibleFeedback?.isPending != true else { return }
             intentRequest = receipt.requestID
         }
         guard intentRequest == receipt.requestID else { return }
         switch receipt.stage {
-        case .accepted, .queued: present(.scenePending("正在设置" + name + "…"))
-        case .sent: present(.scenePending("正在等待耳机确认" + name + "…"))
+        case .accepted, .queued: present(.scenePending(L10n.t("正在设置") + name + "…"))
+        case .sent: present(.scenePending(L10n.t("正在等待耳机确认") + name + "…"))
         case .terminal:
             intentRequest = nil
             switch receipt.result {
-            case .confirmed: present(.sceneCompleted(name + "已确认"))
-            case .alreadySatisfied: present(.sceneCompleted(name + "已是目标状态"))
-            default: present(.failed(receipt.message ?? name + "未确认"))
+            case .confirmed: present(.sceneCompleted(name + L10n.t("已确认")))
+            case .alreadySatisfied: present(.sceneCompleted(name + L10n.t("已是目标状态")))
+            default: present(.failed(receipt.message ?? name + L10n.t("未确认")))
             }
         }
     }
@@ -212,12 +212,20 @@ extension QuickActionFeedback {
     var text: String {
         switch self {
         case .waitingForMode:
-            return "正在读取当前模式…"
+            return L10n.t("正在读取当前模式…")
         case .submitted:
-            return "正在切换降噪模式…"
+            return L10n.t("正在切换降噪模式…")
         case .confirmed(let mode, let level):
-            guard mode == .noiseCancellation, let level else { return "已切换到 \(mode.label)" }
-            return "已切换到 \(mode.label) · \(level.label)"
+            guard mode == .noiseCancellation, let level else {
+                return L10n.pick(
+                    zh: "已切换到 \(mode.label)",
+                    en: "Switched to \(mode.label)",
+                    ru: "Включён режим: \(mode.label)")
+            }
+            return L10n.pick(
+                zh: "已切换到 \(mode.label) · \(level.label)",
+                en: "Switched to \(mode.label) · \(level.label)",
+                ru: "Включён режим: \(mode.label) · \(level.label)")
         case .failed(let message), .scenePending(let message), .sceneCompleted(let message), .sceneFailed(let message):
             return message
         }

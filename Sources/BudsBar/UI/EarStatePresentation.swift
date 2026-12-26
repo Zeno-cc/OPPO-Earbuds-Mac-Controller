@@ -6,14 +6,16 @@ struct EarStatePresentation {
     let right: String?
 
     init(placement: EarbudsPlacementState) {
-        left = Self.label("左耳", placement.left)
-        right = Self.label("右耳", placement.right)
+        left = Self.label(L10n.t("左耳"), placement.left)
+        right = Self.label(L10n.t("右耳"), placement.right)
     }
 
     private static func label(_ name: String, _ placement: BudsProtocol.BudPlacement?) -> String? {
         switch placement {
-        case .inCase: return "\(name) · 盒内"
-        case .inUse: return "\(name) · 盒外"
+        case .inCase:
+            return L10n.pick(zh: "\(name) · 盒内", en: "\(name) · In Case", ru: "\(name) · В кейсе")
+        case .inUse:
+            return L10n.pick(zh: "\(name) · 盒外", en: "\(name) · Out of Case", ru: "\(name) · Вне кейса")
         case nil: return nil
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import BudsCore
 
 extension Notification.Name {
     static let hudStyleDidChange = Notification.Name("hudStyleDidChange")
@@ -16,9 +17,9 @@ enum HUDStyle: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .automatic: return "自动"
-        case .floating: return "始终悬浮"
-        case .classic: return "经典右上角"
+        case .automatic: return L10n.t("自动")
+        case .floating: return L10n.t("始终悬浮")
+        case .classic: return L10n.t("经典右上角")
         }
     }
 

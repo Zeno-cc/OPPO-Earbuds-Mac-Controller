@@ -40,7 +40,7 @@ struct BatteryPresentation: Equatable {
                 projected.append(Item(
                     kind: .left,
                     label: "L",
-                    accessibilityName: "左耳",
+                    accessibilityName: L10n.t("左耳"),
                     reading: left,
                     placement: placement.left))
             }
@@ -48,15 +48,15 @@ struct BatteryPresentation: Equatable {
                 projected.append(Item(
                     kind: .right,
                     label: "R",
-                    accessibilityName: "右耳",
+                    accessibilityName: L10n.t("右耳"),
                     reading: right,
                     placement: placement.right))
             }
         } else if let combined {
             projected.append(Item(
                 kind: .combined,
-                label: "耳机",
-                accessibilityName: "耳机",
+                label: L10n.t("耳机"),
+                accessibilityName: L10n.t("耳机"),
                 reading: combined,
                 placement: nil))
         }
@@ -64,8 +64,8 @@ struct BatteryPresentation: Equatable {
         if let enclosure {
             projected.append(Item(
                 kind: .enclosure,
-                label: "盒",
-                accessibilityName: "充电盒",
+                label: L10n.t("盒"),
+                accessibilityName: L10n.t("充电盒"),
                 reading: enclosure,
                 placement: nil))
         }

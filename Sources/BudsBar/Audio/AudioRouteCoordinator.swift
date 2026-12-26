@@ -1,4 +1,5 @@
 import Foundation
+import BudsCore
 import Observation
 
 @MainActor
@@ -455,6 +456,6 @@ final class AudioRouteCoordinator {
         active?.publish(value)
     }
     private static func routeError(_ error: Error) -> AudioRouteError {
-        error as? AudioRouteError ?? .hardware(operation: "读取", status: -1)
+        error as? AudioRouteError ?? .hardware(operation: L10n.t("读取"), status: -1)
     }
 }

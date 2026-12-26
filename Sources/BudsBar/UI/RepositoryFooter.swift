@@ -1,4 +1,5 @@
 import SwiftUI
+import BudsCore
 
 enum RepositoryDestination {
     static let url = URL(string: "https://github.com/Zeno-cc/OPPO-Earbuds-Mac-Controller")!
@@ -20,18 +21,18 @@ struct RepositoryFooter: View {
                     }
                 }
                 .buttonStyle(RepositoryButtonStyle())
-                .help("查看项目源码与更新")
-                .accessibilityLabel("在浏览器打开 GitHub 仓库")
+                .help(L10n.t("查看项目源码与更新"))
+                .accessibilityLabel(L10n.t("在浏览器打开 GitHub 仓库"))
                 Spacer(minLength: 8)
                 if openingFailed {
-                    Text("打开失败，请重试").font(.caption2).foregroundStyle(.secondary)
+                    Text(L10n.t("打开失败，请重试")).font(.caption2).foregroundStyle(.secondary)
                 }
                 Button(action: openRepository) {
                     Label("Star", systemImage: "star")
                 }
                 .buttonStyle(RepositoryButtonStyle(isStar: true))
-                .help("在 GitHub 上支持这个项目")
-                .accessibilityLabel("前往 GitHub 为项目 Star")
+                .help(L10n.t("在 GitHub 上支持这个项目"))
+                .accessibilityLabel(L10n.t("前往 GitHub 为项目 Star"))
             }
             .padding(.horizontal, PanelDesignTokens.contentInset)
             .frame(maxHeight: .infinity)

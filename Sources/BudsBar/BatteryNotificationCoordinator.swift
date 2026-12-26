@@ -37,8 +37,14 @@ final class BatteryNotificationCoordinator {
 
         let content = UNMutableNotificationContent()
         content.title = alert.severity == .critical
-            ? "\(deviceName) 电量严重不足"
-            : "\(deviceName) 电量较低"
+            ? L10n.pick(
+                zh: "\(deviceName) 电量严重不足",
+                en: "\(deviceName) Critically Low Battery",
+                ru: "\(deviceName): критически низкий заряд")
+            : L10n.pick(
+                zh: "\(deviceName) 电量较低",
+                en: "\(deviceName) Low Battery",
+                ru: "\(deviceName): низкий заряд")
         content.body = alert.readings.map(Self.description).joined(separator: "，")
         content.sound = .default
 
@@ -51,10 +57,10 @@ final class BatteryNotificationCoordinator {
     private static func description(_ reading: BatteryAlertReading) -> String {
         let label: String
         switch reading.component {
-        case .left: label = "左耳"
-        case .right: label = "右耳"
-        case .enclosure: label = "充电盒"
-        case .combined: label = "耳机"
+        case .left: label = L10n.t("左耳")
+        case .right: label = L10n.t("右耳")
+        case .enclosure: label = L10n.t("充电盒")
+        case .combined: label = L10n.t("耳机")
         }
         return "\(label) \(reading.level)%"
     }

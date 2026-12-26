@@ -13,7 +13,7 @@ public enum SessionError: Error, Equatable {
     public var message: String {
         switch self {
         case .transport(let error): return error.message
-        case .handshakeFailed: return "发送握手失败"
+        case .handshakeFailed: return L10n.t("发送握手失败")
         }
     }
 }

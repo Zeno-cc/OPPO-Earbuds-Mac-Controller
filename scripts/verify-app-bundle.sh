@@ -64,6 +64,10 @@ if [[ "$REQUIRE_UPDATER" == --distribution ]]; then
     done < <(sparkle_components "$FRAMEWORK")
 else
     SIGNATURE=$(/usr/bin/codesign --display --verbose=4 "$APP" 2>&1)
-    /usr/bin/grep -qx 'Signature=adhoc' <<< "$SIGNATURE" || fail "expected ad-hoc outer signature"
+    if [[ -z "${CODESIGN_IDENTITY:-}" || "${CODESIGN_IDENTITY:-}" == "-" ]]; then
+        /usr/bin/grep -qx 'Signature=adhoc' <<< "$SIGNATURE" || fail "expected ad-hoc outer signature"
+    else
+        /usr/bin/grep -q '^Authority=' <<< "$SIGNATURE" || fail "expected certificate outer signature"
+    fi
 fi
 echo "Bundle validation passed."
