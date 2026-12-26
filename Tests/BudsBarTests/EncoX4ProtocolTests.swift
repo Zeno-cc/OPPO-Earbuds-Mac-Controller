@@ -156,5 +156,46 @@ final class EncoX4ProtocolTests: XCTestCase {
             opcode: X4Protocol.opcodeSpineNotification, sequence: 13,
             payload: [0x01, 0x00], raw: [])
         XCTAssertEqual(X4Protocol.decodeSpineCalibrationResult(calResultFrame), .calibrated)
+
+        // Touch gestures (0x8108)
+        let gesturesFrame = BudsProtocol.Frame(
+            opcode: X4Protocol.opcodeTouchControlsResponse, sequence: 14,
+            payload: [0x00, 0x02, 0x01, 0x01, 0x02, 0x06, 0x02, 0x01, 0x04, 0x08], raw: [])
+        let gestures = X4Protocol.decodeTouchGestures(gesturesFrame)
+        XCTAssertEqual(gestures?.count, 2)
+        XCTAssertEqual(gestures?.first?.side, 1)
+        XCTAssertEqual(gestures?.first?.action, 2)
+        XCTAssertEqual(gestures?.first?.function, 6)
+
+        // Multipoint source devices (0x8112)
+        let nameBytes = Array("Pixel".utf8)
+        let devPayload: [UInt8] = [0x00, 0x01, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, UInt8(nameBytes.count + 3), 0x01, 0x05, UInt8(nameBytes.count)] + nameBytes
+        let devFrame = BudsProtocol.Frame(
+            opcode: X4Protocol.opcodeConnectedDevicesResponse, sequence: 15,
+            payload: devPayload, raw: [])
+        let devices = X4Protocol.decodeSourceDevices(devFrame)
+        XCTAssertEqual(devices?.count, 1)
+        XCTAssertEqual(devices?.first?.name, "Pixel")
+        XCTAssertEqual(devices?.first?.isThisDevice, true)
+        XCTAssertEqual(devices?.first?.isPlaying, true)
+        XCTAssertEqual(devices?.first?.addressDisplay, [0xFF, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA])
+
+        // 7-day spine history bucket (0x050A [03 count ...])
+        let histPayload: [UInt8] = [0x03, 0x01, 0x10, 0x00, 0x00, 0x00, 0x78, 0x00, 0x3C, 0x00, 0x1E, 0x00, 0x00, 0x00]
+        let histFrame = BudsProtocol.Frame(
+            opcode: X4Protocol.opcodeSpineNotification, sequence: 16,
+            payload: histPayload, raw: [])
+        let buckets = X4Protocol.decodeSpineHistoryBuckets(histFrame)
+        XCTAssertEqual(buckets?.count, 1)
+        XCTAssertEqual(buckets?.first?.normalSeconds, 120)
+        XCTAssertEqual(buckets?.first?.mildSeconds, 60)
+        XCTAssertEqual(buckets?.first?.severeSeconds, 30)
+
+        // Golden Sound profile name (0x8115)
+        let gsPayload: [UInt8] = [0x00, 0x03, 0x0C] + Array(repeating: 0, count: 40) + Array("MyProfile".utf8)
+        let gsFrame = BudsProtocol.Frame(
+            opcode: X4Protocol.opcodeGoldenSoundResponse, sequence: 17,
+            payload: gsPayload, raw: [])
+        XCTAssertEqual(X4Protocol.decodeGoldenSoundProfileName(gsFrame), "MyProfile")
     }
 }

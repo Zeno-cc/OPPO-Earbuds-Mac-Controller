@@ -5,6 +5,8 @@ struct X4FeaturesSection: View {
     @Bindable var buds: Buds
     @State private var showAdvanced = false
     @State private var showSpineHealth = false
+    @State private var showGestures = false
+    @State private var showDevices = false
     @State private var confirmFindEarbuds = false
 
     private var x4: X4FeatureState { buds.x4Features }
@@ -97,6 +99,30 @@ struct X4FeaturesSection: View {
                     .controlSize(.small)
                     .disabled(!canControl)
                 }
+            }
+
+            // Golden Sound (saved profile toggle)
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.pick(zh: "黄金听感", en: "Golden Sound", ru: "Golden Sound"))
+                        .font(.callout.weight(.medium))
+                    Text(x4.goldenSoundProfileName.map {
+                        L10n.pick(zh: "当前方案：\($0)", en: "Profile: \($0)", ru: "Профиль: \($0)")
+                    } ?? L10n.pick(
+                        zh: "个性化听感补偿",
+                        en: "Personalized audio profile",
+                        ru: "Персональный профиль слуха"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { x4.goldenSoundEnabled ?? false },
+                    set: { buds.set(featureFlag: .goldenSound, enabled: $0) }))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .labelsHidden()
+                .disabled(!canControl)
             }
 
             // Game Sound Enhancement
@@ -320,11 +346,154 @@ struct X4FeaturesSection: View {
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                     }
+
+                                    HStack {
+                                        if let history = x4.spineHistory, history.totalMinutes > 0 {
+                                            Text(L10n.pick(
+                                                zh: "近 7 天：良好 \(history.healthyPercent)%（正 \(history.normalMinutes)m · 轻 \(history.mildMinutes)m · 重 \(history.severeMinutes)m）",
+                                                en: "7d: \(history.healthyPercent)% upright (\(history.normalMinutes)m ok · \(history.mildMinutes)m mild · \(history.severeMinutes)m bent)",
+                                                ru: "7 дн: \(history.healthyPercent)% ровно (\(history.normalMinutes)м норм · \(history.mildMinutes)м лёгк · \(history.severeMinutes)м сильн)"))
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                        } else {
+                                            Text(L10n.pick(zh: "近 7 天姿态统计", en: "7-day posture stats", ru: "Статистика осанки (7 дн.)"))
+                                                .font(.caption2)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Button(L10n.pick(zh: "同步", en: "Sync", ru: "Обновить")) {
+                                            buds.refreshSpineHistory()
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.mini)
+                                        .disabled(!canControl)
+                                    }
                                 }
                                 .padding(.top, 4)
                             },
                             label: {
                                 Text(L10n.pick(zh: "颈椎健康（实验性）", en: "Neck Posture Health (Beta)", ru: "Здоровье шеи и осанка (бета)"))
+                                    .font(.callout.weight(.medium))
+                            })
+
+                        Divider().opacity(PanelDesignTokens.dividerOpacity)
+
+                        // Multipoint Connected Devices Management
+                        DisclosureGroup(
+                            isExpanded: $showDevices,
+                            content: {
+                                VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
+                                    if x4.sourceDevices.isEmpty {
+                                        Text(L10n.pick(
+                                            zh: "未读取到已连接设备列表。",
+                                            en: "No paired devices reported yet.",
+                                            ru: "Список подключённых устройств пока пуст."))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    } else {
+                                        ForEach(x4.sourceDevices) { device in
+                                            HStack(spacing: 6) {
+                                                VStack(alignment: .leading, spacing: 1) {
+                                                    HStack(spacing: 4) {
+                                                        Text(device.name)
+                                                            .font(.callout)
+                                                            .lineLimit(1)
+                                                        if device.isThisDevice {
+                                                            Text(L10n.pick(zh: "本机", en: "This Mac", ru: "Этот Mac"))
+                                                                .font(.caption2)
+                                                                .padding(.horizontal, 4)
+                                                                .padding(.vertical, 1)
+                                                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                                                .foregroundStyle(Color.accentColor)
+                                                        }
+                                                    }
+                                                    Text(device.isConnected
+                                                         ? (device.isPlaying
+                                                            ? L10n.pick(zh: "播放中", en: "Playing", ru: "Воспроизведение")
+                                                            : L10n.t("已连接"))
+                                                         : L10n.t("未连接"))
+                                                        .font(.caption2)
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                                Spacer()
+                                                if !device.isThisDevice {
+                                                    Button(device.isConnected
+                                                           ? L10n.pick(zh: "断开", en: "Disconnect", ru: "Откл.")
+                                                           : L10n.t("连接")) {
+                                                        buds.operateMultiConnect(
+                                                            device.isConnected ? .disconnect : .connect,
+                                                            addressDisplay: device.addressDisplay)
+                                                    }
+                                                    .buttonStyle(.bordered)
+                                                    .controlSize(.mini)
+                                                    .disabled(!canControl)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Button(L10n.pick(zh: "刷新设备列表", en: "Refresh Devices", ru: "Обновить список")) {
+                                        buds.refreshConnectedDevices()
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .controlSize(.small)
+                                    .disabled(!canControl)
+                                }
+                                .padding(.top, 4)
+                            },
+                            label: {
+                                Text(L10n.pick(zh: "多设备管理", en: "Multipoint Devices", ru: "Подключённые устройства"))
+                                    .font(.callout.weight(.medium))
+                            })
+
+                        Divider().opacity(PanelDesignTokens.dividerOpacity)
+
+                        // Touch Gesture Customization
+                        DisclosureGroup(
+                            isExpanded: $showGestures,
+                            content: {
+                                VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
+                                    if x4.touchGestures.isEmpty {
+                                        Text(L10n.pick(
+                                            zh: "未读取到触控手势配置。",
+                                            en: "No touch gesture mappings reported yet.",
+                                            ru: "Настройки жестов пока не прочитаны."))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    } else {
+                                        ForEach(x4.touchGestures) { gesture in
+                                            HStack {
+                                                Text("\(gesture.sideLabel) · \(gesture.actionLabel)")
+                                                    .font(.caption)
+                                                    .lineLimit(1)
+                                                Spacer()
+                                                Picker("", selection: Binding(
+                                                    get: { gesture.function },
+                                                    set: { newFn in
+                                                        var updated = gesture
+                                                        updated.function = newFn
+                                                        buds.set(touchGesture: updated)
+                                                    }))
+                                                {
+                                                    if !X4TouchGesture.selectableFunctions.contains(where: { $0.id == gesture.function }) {
+                                                        Text(X4TouchGesture.functionLabel(for: gesture.function)).tag(gesture.function)
+                                                    }
+                                                    ForEach(X4TouchGesture.selectableFunctions, id: \.id) { opt in
+                                                        Text(L10n.pick(zh: opt.zh, en: opt.en, ru: opt.ru)).tag(opt.id)
+                                                    }
+                                                }
+                                                .labelsHidden()
+                                                .pickerStyle(.menu)
+                                                .controlSize(.mini)
+                                                .frame(maxWidth: 135)
+                                                .disabled(!canControl)
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(.top, 4)
+                            },
+                            label: {
+                                Text(L10n.pick(zh: "触控手势设置", en: "Touch Gestures", ru: "Сенсорные жесты"))
                                     .font(.callout.weight(.medium))
                             })
                     }

@@ -1320,6 +1320,12 @@ final class Buds: NSObject {
     func startFitTest() { _ = earbudsSession?.startFitTest() }
     func startSpineCalibration() { _ = earbudsSession?.startSpineCalibration() }
     func cancelSpineCalibration() { _ = earbudsSession?.cancelSpineCalibration() }
+    func refreshSpineHistory() { _ = earbudsSession?.refreshSpineHistory() }
+    func set(touchGesture: X4TouchGesture) { _ = earbudsSession?.set(touchGesture: touchGesture) }
+    func operateMultiConnect(_ op: X4MultiConnectOp, addressDisplay: [UInt8]) {
+        _ = earbudsSession?.operateMultiConnect(op, addressDisplay: addressDisplay)
+    }
+    func refreshConnectedDevices() { earbudsSession?.refreshConnectedDevices() }
     func set(noiseCycleMask: NoiseCycleMask) { _ = earbudsSession?.set(noiseCycleMask: noiseCycleMask) }
     func set(x4Equalizer: X4EQPreset) { _ = earbudsSession?.set(x4Equalizer: x4Equalizer) }
 

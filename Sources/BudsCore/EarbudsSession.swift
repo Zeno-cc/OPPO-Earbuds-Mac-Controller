@@ -736,6 +736,9 @@ public final class EarbudsSession {
         queryX4FeatureFlags()
         queryX4NoiseCycle()
         queryX4SpineCalibrationStatus()
+        queryX4ConnectedDevices()
+        queryX4TouchGestures()
+        queryX4GoldenSound()
     }
 
     @discardableResult
@@ -858,6 +861,41 @@ public final class EarbudsSession {
     }
 
     @discardableResult
+    public func refreshSpineHistory() -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        let start = Calendar.current.startOfDay(for: Date().addingTimeInterval(-6 * 86400))
+        let startUnix = UInt32(max(0, start.timeIntervalSince1970))
+        return commands.enqueueX4Write({ $0.encodeSpineHistoryQuery(startUnix: startUnix, endUnix: 0) })
+    }
+
+    @discardableResult
+    public func set(touchGesture gesture: X4TouchGesture) -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        if let idx = state.x4.touchGestures.firstIndex(where: { $0.id == gesture.id }) {
+            state.x4.touchGestures[idx] = gesture
+            notifyStateChange()
+        }
+        return commands.enqueueX4Write({ $0.encodeSetTouchGesture(gesture) }) { [weak self] result in
+            if result == .sent { self?.queryX4TouchGestures() }
+        }
+    }
+
+    @discardableResult
+    public func operateMultiConnect(_ op: X4MultiConnectOp, addressDisplay: [UInt8]) -> Bool {
+        guard connectionState == .ready, profile == .encoX4, addressDisplay.count == 6 else { return false }
+        return commands.enqueueX4Write({ $0.encodeMultiConnectOperation(op, addressDisplay: addressDisplay) }) { [weak self] result in
+            if result == .sent {
+                self?.schedule(1.2) { [weak self] in self?.queryX4ConnectedDevices() }
+            }
+        }
+    }
+
+    public func refreshConnectedDevices() {
+        guard connectionState == .ready, profile == .encoX4 else { return }
+        queryX4ConnectedDevices()
+    }
+
+    @discardableResult
     public func set(noiseCycleMask mask: NoiseCycleMask) -> Bool {
         guard connectionState == .ready, profile == .encoX4 else { return false }
         guard mask.rawValue != 0 else { return false }
@@ -906,6 +944,17 @@ public final class EarbudsSession {
             changed = true
             queryX4SpineCalibrationStatus()
         }
+        if let buckets = X4Protocol.decodeSpineHistoryBuckets(frame) {
+            let normal = buckets.reduce(0) { $0 + Int($1.normalSeconds) } / 60
+            let mild = buckets.reduce(0) { $0 + Int($1.mildSeconds) } / 60
+            let severe = buckets.reduce(0) { $0 + Int($1.severeSeconds) } / 60
+            state.x4.spineHistory = SpineHistorySummary(normalMinutes: normal, mildMinutes: mild, severeMinutes: severe)
+            changed = true
+        }
+        if let devices = X4Protocol.decodeSourceDevices(frame) {
+            state.x4.sourceDevices = devices
+            changed = true
+        }
         if let adaptive = X4Protocol.decodeAdaptiveANCLevel(from: frame) {
             state.x4.adaptiveLevel = adaptive
             changed = true
@@ -937,6 +986,7 @@ public final class EarbudsSession {
     private func applyX4FeatureFlag(_ flag: X4FeatureFlag, enabled: Bool) {
         switch flag {
         case .wearDetection: state.x4.wearDetection = enabled
+        case .goldenSound: state.x4.goldenSoundEnabled = enabled
         case .dualConnection: state.x4.dualConnection = enabled
         case .bassWave: state.x4.bassWaveEnabled = enabled
         case .spineMonitoring: state.x4.spineMonitoring = enabled
@@ -1034,7 +1084,7 @@ public final class EarbudsSession {
 
     private func queryX4FeatureFlags() {
         let flags: [X4FeatureFlag] = [
-            .wearDetection, .dualConnection, .bassWave, .sleepDetection, .headMotion,
+            .wearDetection, .goldenSound, .dualConnection, .bassWave, .sleepDetection, .headMotion,
             .windNoiseReduction, .spineMonitoring, .spineFatigueReminder,
             .spineExerciseReminder, .spineReminderTone,
         ]
@@ -1065,6 +1115,44 @@ public final class EarbudsSession {
                 self.state.x4.spineCalibration = status
                 self.notifyStateChange()
             }
+        }
+    }
+
+    private func queryX4ConnectedDevices() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeConnectedDevicesQuery() },
+            expectedOpcode: X4Protocol.opcodeConnectedDevicesResponse,
+            coalescingKey: 0x1201
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result,
+                  let devices = X4Protocol.decodeSourceDevices(frame) else { return }
+            self.state.x4.sourceDevices = devices
+            self.notifyStateChange()
+        }
+    }
+
+    private func queryX4TouchGestures() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeTouchControlsQuery() },
+            expectedOpcode: X4Protocol.opcodeTouchControlsResponse,
+            coalescingKey: 0x0801
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result,
+                  let gestures = X4Protocol.decodeTouchGestures(frame) else { return }
+            self.state.x4.touchGestures = gestures
+            self.notifyStateChange()
+        }
+    }
+
+    private func queryX4GoldenSound() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeGoldenSoundQuery() },
+            expectedOpcode: X4Protocol.opcodeGoldenSoundResponse,
+            coalescingKey: 0x1501
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result else { return }
+            self.state.x4.goldenSoundProfileName = X4Protocol.decodeGoldenSoundProfileName(frame)
+            self.notifyStateChange()
         }
     }
 

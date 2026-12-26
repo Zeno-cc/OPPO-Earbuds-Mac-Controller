@@ -125,6 +125,7 @@ public enum FitTestState: Equatable, Sendable {
 
 public enum X4FeatureFlag: UInt8, CaseIterable, Sendable {
     case wearDetection = 0x04
+    case goldenSound = 0x0B
     case dualConnection = 0x11
     case bassWave = 0x1D
     case spineMonitoring = 0x22
@@ -135,6 +136,113 @@ public enum X4FeatureFlag: UInt8, CaseIterable, Sendable {
     case headMotion = 0x3B
     case spineReminderTone = 0x3C
     case windNoiseReduction = 0x3E
+}
+
+public struct X4SourceDevice: Identifiable, Equatable, Sendable {
+    public var addressDisplay: [UInt8] // 6 bytes in display order (for 0x0429)
+    public var name: String
+    public var state: UInt8
+    public var flags: UInt8
+
+    public var id: String { addressDisplay.map { String(format: "%02X", $0) }.joined(separator: ":") }
+    public var isThisDevice: Bool { (flags & 0x01) != 0 }
+    public var isPlaying: Bool { (flags & 0x04) != 0 }
+    public var isConnected: Bool { state != 0 && state != 3 }
+
+    public init(addressDisplay: [UInt8], name: String, state: UInt8, flags: UInt8) {
+        self.addressDisplay = addressDisplay
+        self.name = name
+        self.state = state
+        self.flags = flags
+    }
+}
+
+public enum X4MultiConnectOp: UInt8, Sendable {
+    case connect = 1
+    case disconnect = 2
+    case remove = 3
+}
+
+public struct X4TouchGesture: Identifiable, Equatable, Sendable {
+    public var side: UInt8      // 1=Left, 2=Right, 4=Both
+    public var button: UInt8
+    public var action: UInt8    // 1=Single, 2=Double, 3=Triple, 4=LongPress, 6=Swipe
+    public var function: UInt8
+
+    public var id: String { "\(side)-\(button)-\(action)" }
+
+    public var sideLabel: String {
+        switch side {
+        case 1: return L10n.t("左耳")
+        case 2: return L10n.t("右耳")
+        default: return L10n.pick(zh: "双耳", en: "Both", ru: "Оба")
+        }
+    }
+
+    public var actionLabel: String {
+        switch action {
+        case 1: return L10n.pick(zh: "单击", en: "Single Tap", ru: "1 нажатие")
+        case 2: return L10n.pick(zh: "双击", en: "Double Tap", ru: "2 нажатия")
+        case 3: return L10n.pick(zh: "三击", en: "Triple Tap", ru: "3 нажатия")
+        case 4: return L10n.pick(zh: "长按", en: "Long Press", ru: "Удержание")
+        case 6: return L10n.pick(zh: "滑动", en: "Swipe", ru: "Свайп")
+        default: return "#\(action)"
+        }
+    }
+
+    public static let selectableFunctions: [(id: UInt8, zh: String, en: String, ru: String)] = [
+        (0, "无", "None", "Нет"),
+        (1, "播放 / 暂停", "Play / Pause", "Пауза / Воспр."),
+        (5, "上一首", "Previous Track", "Предыдущий трек"),
+        (6, "下一首", "Next Track", "Следующий трек"),
+        (8, "降噪切换", "Noise Control", "Шумоподавление"),
+        (3, "语音助手", "Voice Assistant", "Голосовой помощник"),
+        (11, "音量+", "Volume Up", "Громкость +"),
+        (12, "音量-", "Volume Down", "Громкость −"),
+        (7, "音量调节", "Volume Control", "Регулировка громкости"),
+        (13, "切换设备", "Switch Device", "Сменить устройство"),
+        (17, "游戏模式", "Game Mode", "Игровой режим"),
+    ]
+
+    public static func functionLabel(for code: UInt8) -> String {
+        if let found = selectableFunctions.first(where: { $0.id == code }) {
+            return L10n.pick(zh: found.zh, en: found.en, ru: found.ru)
+        }
+        return "#\(code)"
+    }
+
+    public init(side: UInt8, button: UInt8, action: UInt8, function: UInt8) {
+        self.side = side
+        self.button = button
+        self.action = action
+        self.function = function
+    }
+}
+
+public struct SpineHistoryBucket: Equatable, Sendable {
+    public var timestamp: UInt32
+    public var normalSeconds: UInt16
+    public var mildSeconds: UInt16
+    public var severeSeconds: UInt16
+
+    public init(timestamp: UInt32, normalSeconds: UInt16, mildSeconds: UInt16, severeSeconds: UInt16) {
+        self.timestamp = timestamp
+        self.normalSeconds = normalSeconds
+        self.mildSeconds = mildSeconds
+        self.severeSeconds = severeSeconds
+    }
+}
+
+public struct SpineHistorySummary: Equatable, Sendable {
+    public var normalMinutes: Int
+    public var mildMinutes: Int
+    public var severeMinutes: Int
+
+    public var totalMinutes: Int { normalMinutes + mildMinutes + severeMinutes }
+    public var healthyPercent: Int {
+        guard totalMinutes > 0 else { return 0 }
+        return Int((Double(normalMinutes) / Double(totalMinutes) * 100).rounded())
+    }
 }
 
 public enum SpineCalibrationState: Equatable, Sendable {
@@ -180,6 +288,8 @@ public struct X4FeatureState: Equatable, Sendable {
     public var gameSoundEnabled: Bool?
     public var promptVolume: Int?
     public var wearDetection: Bool?
+    public var goldenSoundEnabled: Bool?
+    public var goldenSoundProfileName: String?
     public var dualConnection: Bool?
     public var sleepDetection: Bool?
     public var headMotion: Bool?
@@ -189,6 +299,9 @@ public struct X4FeatureState: Equatable, Sendable {
     public var spineExerciseReminder: Bool?
     public var spineReminderTone: Bool?
     public var spineCalibration: SpineCalibrationState = .unknown
+    public var spineHistory: SpineHistorySummary?
+    public var sourceDevices: [X4SourceDevice] = []
+    public var touchGestures: [X4TouchGesture] = []
     public var codec: AudioCodec?
     public var leftInEar: Bool = false
     public var rightInEar: Bool = false
@@ -211,6 +324,9 @@ public enum X4Protocol {
     public static let opcodePromptVolumeResponse: UInt16 = 0x3081
     public static let opcodeCodecResponse: UInt16 = 0x1481
     public static let opcodeWearStateResponse: UInt16 = 0x0981
+    public static let opcodeTouchControlsResponse: UInt16 = 0x0881
+    public static let opcodeConnectedDevicesResponse: UInt16 = 0x1281
+    public static let opcodeGoldenSoundResponse: UInt16 = 0x1581
     public static let opcodeSpineCalibrationResponse: UInt16 = 0x2981
     public static let opcodeSpineNotification: UInt16 = 0x0a05
     public static let opcodeFeatureNotification: UInt16 = 0x0305
@@ -403,5 +519,105 @@ public enum X4Protocol {
         else { return nil }
         let code = frame.payload[1]
         return code == 0 ? .calibrated : .failed(code)
+    }
+
+    /// Parses `0x050A [03 count (ts u32 LE, normal u16 LE, mild u16 LE, severe u16 LE, other u16 LE)*count]`.
+    public static func decodeSpineHistoryBuckets(_ frame: BudsProtocol.Frame) -> [SpineHistoryBucket]? {
+        guard frame.opcode == opcodeSpineNotification,
+              frame.payload.count >= 2,
+              frame.payload[0] == 0x03
+        else { return nil }
+        let count = Int(frame.payload[1])
+        guard frame.payload.count >= 2 + count * 12 else { return nil }
+        var buckets: [SpineHistoryBucket] = []
+        buckets.reserveCapacity(count)
+        for i in 0..<count {
+            let o = 2 + i * 12
+            let ts = UInt32(frame.payload[o])
+                | (UInt32(frame.payload[o + 1]) << 8)
+                | (UInt32(frame.payload[o + 2]) << 16)
+                | (UInt32(frame.payload[o + 3]) << 24)
+            let normal = UInt16(frame.payload[o + 4]) | (UInt16(frame.payload[o + 5]) << 8)
+            let mild = UInt16(frame.payload[o + 6]) | (UInt16(frame.payload[o + 7]) << 8)
+            let severe = UInt16(frame.payload[o + 8]) | (UInt16(frame.payload[o + 9]) << 8)
+            buckets.append(SpineHistoryBucket(
+                timestamp: ts, normalSeconds: normal, mildSeconds: mild, severeSeconds: severe))
+        }
+        return buckets
+    }
+
+    /// Parses `0x8108 [00][count]{side, button, action, func}*count`.
+    public static func decodeTouchGestures(_ frame: BudsProtocol.Frame) -> [X4TouchGesture]? {
+        guard frame.opcode == opcodeTouchControlsResponse,
+              frame.payload.count >= 2,
+              frame.payload[0] == 0x00
+        else { return nil }
+        let count = Int(frame.payload[1])
+        guard count > 0, frame.payload.count >= 2 + count * 4 else { return nil }
+        var list: [X4TouchGesture] = []
+        list.reserveCapacity(count)
+        for i in 0..<count {
+            let o = 2 + i * 4
+            let side = frame.payload[o]
+            let button = frame.payload[o + 1]
+            let action = frame.payload[o + 2]
+            let fn = frame.payload[o + 3]
+            // Keep standard media/control gestures (actions 1,2,3,4,6 on left/right/both).
+            if [1, 2, 4].contains(side), [1, 2, 3, 4, 6].contains(action) {
+                list.append(X4TouchGesture(side: side, button: button, action: action, function: fn))
+            }
+        }
+        return list
+    }
+
+    /// Parses connected/paired source devices from `0x8112` or event `06` (`0x0204`).
+    public static func decodeSourceDevices(_ frame: BudsProtocol.Frame) -> [X4SourceDevice]? {
+        let p = frame.payload
+        let offsetStart: Int
+        if frame.opcode == BudsProtocol.opcodeStatusReport, p.count >= 2, p[0] == 0x06 {
+            offsetStart = 1
+        } else if frame.opcode == opcodeConnectedDevicesResponse, p.count >= 2, p[0] == 0x00 {
+            offsetStart = 1
+        } else {
+            return nil
+        }
+        var offset = offsetStart
+        let count = Int(p[offset])
+        offset += 1
+        var list: [X4SourceDevice] = []
+        for _ in 0..<count {
+            guard offset + 10 <= p.count else { return nil }
+            let macLE = Array(p[offset..<(offset + 6)])
+            let entryLength = Int(p[offset + 6])
+            let state = p[offset + 7]
+            let flags = p[offset + 8]
+            let nameLen = Int(p[offset + 9])
+            let nameStart = offset + 10
+            guard entryLength >= nameLen + 3, nameStart + nameLen <= p.count else { return nil }
+            let name = String(bytes: p[nameStart..<(nameStart + nameLen)], encoding: .utf8) ?? ""
+            offset = offset + 7 + entryLength
+            if macLE.allSatisfy({ $0 == 0 }) { continue }
+            list.append(X4SourceDevice(
+                addressDisplay: Array(macLE.reversed()),
+                name: name.isEmpty ? macLE.reversed().map { String(format: "%02X", $0) }.joined(separator: ":") : name,
+                state: state,
+                flags: flags))
+        }
+        return list.sorted {
+            if $0.isThisDevice != $1.isThisDevice { return $0.isThisDevice }
+            return $0.isConnected && !$1.isConnected
+        }
+    }
+
+    /// Parses `0x8115 [00, 03, 12, (side,type,db)*12, UID:4, name:UTF8]` Golden Sound profile name.
+    public static func decodeGoldenSoundProfileName(_ frame: BudsProtocol.Frame) -> String? {
+        guard frame.opcode == opcodeGoldenSoundResponse,
+              frame.payload.count > 43,
+              frame.payload[0] == 0x00
+        else { return nil }
+        let nameBytes = Array(frame.payload[43...])
+        let trimmed = String(bytes: nameBytes, encoding: .utf8)?
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.controlCharacters))
+        return (trimmed?.isEmpty == false) ? trimmed : nil
     }
 }

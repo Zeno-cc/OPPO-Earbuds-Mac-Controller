@@ -136,6 +136,39 @@ public struct OPOPacketEncoder {
         BudsProtocol.makeFrame(0, 0, 0x0d, 0x04, sequence: nextSequence(), payload: [0x06, start ? 0x01 : 0x00])
     }
 
+    public mutating func encodeSpineHistoryQuery(startUnix: UInt32, endUnix: UInt32 = 0) -> [UInt8] {
+        let payload: [UInt8] = [
+            UInt8(startUnix & 0xff), UInt8((startUnix >> 8) & 0xff),
+            UInt8((startUnix >> 16) & 0xff), UInt8((startUnix >> 24) & 0xff),
+            UInt8(endUnix & 0xff), UInt8((endUnix >> 8) & 0xff),
+            UInt8((endUnix >> 16) & 0xff), UInt8((endUnix >> 24) & 0xff),
+        ]
+        return BudsProtocol.makeFrame(0, 0, 0x26, 0x01, sequence: nextSequence(), payload: payload)
+    }
+
+    public mutating func encodeTouchControlsQuery() -> [UInt8] {
+        BudsProtocol.makeFrame(0, 0, 0x08, 0x01, sequence: nextSequence(), payload: [0x02, 0x03, 0x01])
+    }
+
+    public mutating func encodeSetTouchGesture(_ gesture: X4TouchGesture) -> [UInt8] {
+        BudsProtocol.makeFrame(
+            0, 0, 0x01, 0x04,
+            sequence: nextSequence(),
+            payload: [0x01, gesture.side, gesture.button, gesture.action, gesture.function])
+    }
+
+    public mutating func encodeConnectedDevicesQuery() -> [UInt8] {
+        BudsProtocol.makeFrame(0, 0, 0x12, 0x01, sequence: nextSequence(), payload: [])
+    }
+
+    public mutating func encodeMultiConnectOperation(_ op: X4MultiConnectOp, addressDisplay: [UInt8]) -> [UInt8] {
+        BudsProtocol.makeFrame(0, 0, 0x29, 0x04, sequence: nextSequence(), payload: [op.rawValue] + addressDisplay.prefix(6))
+    }
+
+    public mutating func encodeGoldenSoundQuery() -> [UInt8] {
+        BudsProtocol.makeFrame(0, 0, 0x15, 0x01, sequence: nextSequence(), payload: [])
+    }
+
     public mutating func encodeSetX4Equalizer(_ preset: X4EQPreset) -> [UInt8] {
         BudsProtocol.makeFrame(0, 0, 0x06, 0x04, sequence: nextSequence(), payload: [preset.rawValue])
     }
