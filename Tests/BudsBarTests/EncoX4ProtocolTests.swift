@@ -134,5 +134,27 @@ final class EncoX4ProtocolTests: XCTestCase {
         let wear2 = X4Protocol.decodeWearInEar(wearQueryReply)
         XCTAssertEqual(wear2?.left, false)
         XCTAssertEqual(wear2?.right, true)
+
+        // Wind noise reduction (0x3E) & Spine health flags (0x22..0x24, 0x3C)
+        let extraFlagsFrame = BudsProtocol.Frame(
+            opcode: BudsProtocol.opcodeGameModeResponse, sequence: 11,
+            payload: [0x00, 0x05, 0x3E, 0x01, 0x22, 0x01, 0x23, 0x00, 0x24, 0x01, 0x3C, 0x01], raw: [])
+        let extraFlags = X4Protocol.decodeFeatureFlags(extraFlagsFrame)
+        XCTAssertEqual(extraFlags[.windNoiseReduction], true)
+        XCTAssertEqual(extraFlags[.spineMonitoring], true)
+        XCTAssertEqual(extraFlags[.spineFatigueReminder], false)
+        XCTAssertEqual(extraFlags[.spineExerciseReminder], true)
+        XCTAssertEqual(extraFlags[.spineReminderTone], true)
+
+        // Spine calibration query & push result
+        let calStatusFrame = BudsProtocol.Frame(
+            opcode: X4Protocol.opcodeSpineCalibrationResponse, sequence: 12,
+            payload: [0x00, 0x01], raw: [])
+        XCTAssertEqual(X4Protocol.decodeSpineCalibrationStatus(calStatusFrame), .calibrated)
+
+        let calResultFrame = BudsProtocol.Frame(
+            opcode: X4Protocol.opcodeSpineNotification, sequence: 13,
+            payload: [0x01, 0x00], raw: [])
+        XCTAssertEqual(X4Protocol.decodeSpineCalibrationResult(calResultFrame), .calibrated)
     }
 }

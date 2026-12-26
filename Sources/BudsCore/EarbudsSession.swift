@@ -535,6 +535,9 @@ public final class EarbudsSession {
             state.x4.rightInEar = false
             state.x4.isFindingEarbuds = false
             state.x4.fitTest = .idle
+            if state.x4.spineCalibration == .calibrating {
+                state.x4.spineCalibration = .unknown
+            }
             connectionState = .idle
             state.placement = EarbudsPlacementState()
             state.unknownPlacementValues = [:]
@@ -732,6 +735,7 @@ public final class EarbudsSession {
         queryX4Codec()
         queryX4FeatureFlags()
         queryX4NoiseCycle()
+        queryX4SpineCalibrationStatus()
     }
 
     @discardableResult
@@ -830,6 +834,30 @@ public final class EarbudsSession {
     }
 
     @discardableResult
+    public func startSpineCalibration() -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        state.x4.spineCalibration = .calibrating
+        notifyStateChange()
+        schedule(20) { [weak self] in
+            guard let self, self.state.x4.spineCalibration == .calibrating else { return }
+            _ = self.cancelSpineCalibration()
+        }
+        return commands.enqueueX4Write({ $0.encodeSpineCalibration(start: true) })
+    }
+
+    @discardableResult
+    public func cancelSpineCalibration() -> Bool {
+        guard connectionState == .ready, profile == .encoX4 else { return false }
+        if state.x4.spineCalibration == .calibrating {
+            state.x4.spineCalibration = .unknown
+            notifyStateChange()
+        }
+        return commands.enqueueX4Write({ $0.encodeSpineCalibration(start: false) }) { [weak self] result in
+            if result == .sent { self?.queryX4SpineCalibrationStatus() }
+        }
+    }
+
+    @discardableResult
     public func set(noiseCycleMask mask: NoiseCycleMask) -> Bool {
         guard connectionState == .ready, profile == .encoX4 else { return false }
         guard mask.rawValue != 0 else { return false }
@@ -873,6 +901,11 @@ public final class EarbudsSession {
             state.x4.fitTest = .result(left: fit.left, right: fit.right)
             changed = true
         }
+        if let calResult = X4Protocol.decodeSpineCalibrationResult(frame) {
+            state.x4.spineCalibration = calResult
+            changed = true
+            queryX4SpineCalibrationStatus()
+        }
         if let adaptive = X4Protocol.decodeAdaptiveANCLevel(from: frame) {
             state.x4.adaptiveLevel = adaptive
             changed = true
@@ -906,9 +939,14 @@ public final class EarbudsSession {
         case .wearDetection: state.x4.wearDetection = enabled
         case .dualConnection: state.x4.dualConnection = enabled
         case .bassWave: state.x4.bassWaveEnabled = enabled
+        case .spineMonitoring: state.x4.spineMonitoring = enabled
+        case .spineFatigueReminder: state.x4.spineFatigueReminder = enabled
+        case .spineExerciseReminder: state.x4.spineExerciseReminder = enabled
         case .gameModeMaster: break
         case .sleepDetection: state.x4.sleepDetection = enabled
         case .headMotion: state.x4.headMotion = enabled
+        case .spineReminderTone: state.x4.spineReminderTone = enabled
+        case .windNoiseReduction: state.x4.windNoiseReduction = enabled
         }
     }
 
@@ -997,6 +1035,8 @@ public final class EarbudsSession {
     private func queryX4FeatureFlags() {
         let flags: [X4FeatureFlag] = [
             .wearDetection, .dualConnection, .bassWave, .sleepDetection, .headMotion,
+            .windNoiseReduction, .spineMonitoring, .spineFatigueReminder,
+            .spineExerciseReminder, .spineReminderTone,
         ]
         _ = commands.enqueueX4EncodedQuery(
             { $0.encodeFeatureFlagsQuery(flags) },
@@ -1010,6 +1050,21 @@ public final class EarbudsSession {
                 self.applyX4FeatureFlag(flag, enabled: enabled)
             }
             self.notifyStateChange()
+        }
+    }
+
+    private func queryX4SpineCalibrationStatus() {
+        _ = commands.enqueueX4EncodedQuery(
+            { $0.encodeSpineCalibrationStatusQuery() },
+            expectedOpcode: X4Protocol.opcodeSpineCalibrationResponse,
+            coalescingKey: 0x2901
+        ) { [weak self] result in
+            guard let self, case .success(let frame) = result,
+                  let status = X4Protocol.decodeSpineCalibrationStatus(frame) else { return }
+            if self.state.x4.spineCalibration != .calibrating {
+                self.state.x4.spineCalibration = status
+                self.notifyStateChange()
+            }
         }
     }
 

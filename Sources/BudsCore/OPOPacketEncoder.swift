@@ -128,6 +128,14 @@ public struct OPOPacketEncoder {
         BudsProtocol.makeFrame(0, 0, 0x05, 0x04, sequence: nextSequence(), payload: [enabled ? 0x01 : 0x00])
     }
 
+    public mutating func encodeSpineCalibrationStatusQuery() -> [UInt8] {
+        BudsProtocol.makeFrame(0, 0, 0x29, 0x01, sequence: nextSequence(), payload: [])
+    }
+
+    public mutating func encodeSpineCalibration(start: Bool) -> [UInt8] {
+        BudsProtocol.makeFrame(0, 0, 0x0d, 0x04, sequence: nextSequence(), payload: [0x06, start ? 0x01 : 0x00])
+    }
+
     public mutating func encodeSetX4Equalizer(_ preset: X4EQPreset) -> [UInt8] {
         BudsProtocol.makeFrame(0, 0, 0x06, 0x04, sequence: nextSequence(), payload: [preset.rawValue])
     }

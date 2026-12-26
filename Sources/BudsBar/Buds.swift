@@ -1318,6 +1318,8 @@ final class Buds: NSObject {
     func set(featureFlag: X4FeatureFlag, enabled: Bool) { _ = earbudsSession?.set(featureFlag: featureFlag, enabled: enabled) }
     func set(findEarbuds: Bool) { _ = earbudsSession?.set(findEarbuds: findEarbuds) }
     func startFitTest() { _ = earbudsSession?.startFitTest() }
+    func startSpineCalibration() { _ = earbudsSession?.startSpineCalibration() }
+    func cancelSpineCalibration() { _ = earbudsSession?.cancelSpineCalibration() }
     func set(noiseCycleMask: NoiseCycleMask) { _ = earbudsSession?.set(noiseCycleMask: noiseCycleMask) }
     func set(x4Equalizer: X4EQPreset) { _ = earbudsSession?.set(x4Equalizer: x4Equalizer) }
 

@@ -127,9 +127,37 @@ public enum X4FeatureFlag: UInt8, CaseIterable, Sendable {
     case wearDetection = 0x04
     case dualConnection = 0x11
     case bassWave = 0x1D
+    case spineMonitoring = 0x22
+    case spineFatigueReminder = 0x23
+    case spineExerciseReminder = 0x24
     case gameModeMaster = 0x28
     case sleepDetection = 0x3A
     case headMotion = 0x3B
+    case spineReminderTone = 0x3C
+    case windNoiseReduction = 0x3E
+}
+
+public enum SpineCalibrationState: Equatable, Sendable {
+    case unknown
+    case uncalibrated
+    case calibrated
+    case calibrating
+    case failed(UInt8)
+
+    public var label: String {
+        switch self {
+        case .unknown:
+            return L10n.pick(zh: "校准状态未知", en: "Calibration unknown", ru: "Калибровка неизвестна")
+        case .uncalibrated:
+            return L10n.pick(zh: "未校准", en: "Not calibrated", ru: "Не откалибровано")
+        case .calibrated:
+            return L10n.pick(zh: "已校准", en: "Calibrated", ru: "Откалибровано")
+        case .calibrating:
+            return L10n.pick(zh: "正在校准…请保持坐姿端正", en: "Calibrating… sit upright", ru: "Калибровка… держите голову ровно")
+        case .failed(let code):
+            return L10n.pick(zh: "校准失败（\(code)）", en: "Calibration failed (\(code))", ru: "Ошибка калибровки (\(code))")
+        }
+    }
 }
 
 public struct NoiseCycleMask: OptionSet, Equatable, Sendable {
@@ -155,6 +183,12 @@ public struct X4FeatureState: Equatable, Sendable {
     public var dualConnection: Bool?
     public var sleepDetection: Bool?
     public var headMotion: Bool?
+    public var windNoiseReduction: Bool?
+    public var spineMonitoring: Bool?
+    public var spineFatigueReminder: Bool?
+    public var spineExerciseReminder: Bool?
+    public var spineReminderTone: Bool?
+    public var spineCalibration: SpineCalibrationState = .unknown
     public var codec: AudioCodec?
     public var leftInEar: Bool = false
     public var rightInEar: Bool = false
@@ -177,6 +211,8 @@ public enum X4Protocol {
     public static let opcodePromptVolumeResponse: UInt16 = 0x3081
     public static let opcodeCodecResponse: UInt16 = 0x1481
     public static let opcodeWearStateResponse: UInt16 = 0x0981
+    public static let opcodeSpineCalibrationResponse: UInt16 = 0x2981
+    public static let opcodeSpineNotification: UInt16 = 0x0a05
     public static let opcodeFeatureNotification: UInt16 = 0x0305
 
     public static func decodeSpatialAudio(_ frame: BudsProtocol.Frame) -> SpatialAudioMode? {
@@ -344,5 +380,28 @@ public enum X4Protocol {
         }
         guard left != nil || right != nil else { return nil }
         return (left, right)
+    }
+
+    /// Parses `0x8129 [00][0/1]` calibration status response.
+    public static func decodeSpineCalibrationStatus(_ frame: BudsProtocol.Frame) -> SpineCalibrationState? {
+        guard frame.opcode == opcodeSpineCalibrationResponse,
+              frame.payload.count >= 2,
+              frame.payload[0] == 0x00
+        else { return nil }
+        switch frame.payload[1] {
+        case 0x00: return .uncalibrated
+        case 0x01: return .calibrated
+        default: return nil
+        }
+    }
+
+    /// Parses `0x050A [01 result]` calibration result push (`0` = success).
+    public static func decodeSpineCalibrationResult(_ frame: BudsProtocol.Frame) -> SpineCalibrationState? {
+        guard frame.opcode == opcodeSpineNotification,
+              frame.payload.count >= 2,
+              frame.payload[0] == 0x01
+        else { return nil }
+        let code = frame.payload[1]
+        return code == 0 ? .calibrated : .failed(code)
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 struct X4FeaturesSection: View {
     @Bindable var buds: Buds
     @State private var showAdvanced = false
+    @State private var showSpineHealth = false
     @State private var confirmFindEarbuds = false
 
     private var x4: X4FeatureState { buds.x4Features }
@@ -124,6 +125,11 @@ struct X4FeaturesSection: View {
                 isExpanded: $showAdvanced,
                 content: {
                     VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
+                        featureToggle(
+                            title: L10n.pick(zh: "独立防风噪", en: "Wind Noise Reduction", ru: "Подавление шума ветра"),
+                            isOn: x4.windNoiseReduction ?? false,
+                            flag: .windNoiseReduction)
+
                         featureToggle(
                             title: L10n.pick(zh: "佩戴检测 / 自动暂停", en: "In-Ear Detection / Auto-Pause", ru: "Автопауза (датчик ношения)"),
                             isOn: x4.wearDetection ?? false,
@@ -261,6 +267,66 @@ struct X4FeaturesSection: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         }
+
+                        Divider().opacity(PanelDesignTokens.dividerOpacity)
+
+                        // Cervical / Spine Health
+                        DisclosureGroup(
+                            isExpanded: $showSpineHealth,
+                            content: {
+                                VStack(alignment: .leading, spacing: PanelDesignTokens.spacing8) {
+                                    featureToggle(
+                                        title: L10n.pick(zh: "颈椎健康监测", en: "Neck Posture Monitoring", ru: "Мониторинг осанки"),
+                                        isOn: x4.spineMonitoring ?? false,
+                                        flag: .spineMonitoring)
+                                    featureToggle(
+                                        title: L10n.pick(zh: "低头疲劳提醒", en: "Fatigue Reminder", ru: "Напоминание об усталости"),
+                                        isOn: x4.spineFatigueReminder ?? false,
+                                        flag: .spineFatigueReminder)
+                                    featureToggle(
+                                        title: L10n.pick(zh: "颈部活动提醒", en: "Stretch Reminder", ru: "Напоминание размяться"),
+                                        isOn: x4.spineExerciseReminder ?? false,
+                                        flag: .spineExerciseReminder)
+                                    featureToggle(
+                                        title: L10n.pick(zh: "提醒提示音", en: "Reminder Tone", ru: "Звуковой сигнал"),
+                                        isOn: x4.spineReminderTone ?? false,
+                                        flag: .spineReminderTone)
+
+                                    HStack {
+                                        Text(x4.spineCalibration.label)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        if x4.spineCalibration == .calibrating {
+                                            Button(L10n.t("取消")) {
+                                                buds.cancelSpineCalibration()
+                                            }
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.small)
+                                        } else {
+                                            Button(L10n.pick(zh: "校准", en: "Calibrate", ru: "Калибровать")) {
+                                                buds.startSpineCalibration()
+                                            }
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.small)
+                                            .disabled(!canControl || !(x4.leftInEar && x4.rightInEar))
+                                        }
+                                    }
+                                    if !(x4.leftInEar && x4.rightInEar) && x4.spineCalibration != .calibrating {
+                                        Text(L10n.pick(
+                                            zh: "手动校准需要佩戴双耳。",
+                                            en: "Wear both earbuds to calibrate posture.",
+                                            ru: "Для калибровки наденьте оба наушника."))
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(.top, 4)
+                            },
+                            label: {
+                                Text(L10n.pick(zh: "颈椎健康（实验性）", en: "Neck Posture Health (Beta)", ru: "Здоровье шеи и осанка (бета)"))
+                                    .font(.callout.weight(.medium))
+                            })
                     }
                     .padding(.top, 6)
                 },
