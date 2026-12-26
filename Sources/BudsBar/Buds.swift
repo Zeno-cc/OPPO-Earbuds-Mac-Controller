@@ -20,9 +20,9 @@ final class Buds: NSObject {
 
     // MARK: - Published state
 
-    nonisolated static let fallbackName = "耳机"
+    nonisolated static let fallbackName = L10n.t("耳机")
     private static let lowBatteryNotificationError =
-        "低电量通知未开启，请在系统设置 > 通知中允许耳机控制发送通知。"
+        L10n.t("低电量通知未开启，请在系统设置 > 通知中允许耳机控制发送通知。")
 
     var name: String = Buds.fallbackName
     /// Guards the one-shot background lookup in `syncName`; cleared on a new link.
@@ -48,6 +48,7 @@ final class Buds: NSObject {
     var operations: [ControlFeature: FeatureOperation] = [:]
     var unknownEqualizerMode: UInt8?
     var soundRefresh: [ControlFeature: FeatureRefreshState] = [:]
+    var x4Features = X4FeatureState()
     var pendingANCLevel: ANCLevel?
     /// Battery values exposed by macOS's Bluetooth runtime. This is a fallback while the
     /// vendor channel has not reported a per-bud value; macOS may expose only one aggregate
@@ -396,11 +397,11 @@ final class Buds: NSObject {
     @discardableResult
     func setQuickNoiseHotKey(_ definition: HotKeyDefinition?) -> Bool {
         if let definition, !definition.isValid {
-            quickHotKeyRejection = "至少需要一个 Command、Option 或 Control 修饰键"
+            quickHotKeyRejection = L10n.t("至少需要一个 Command、Option 或 Control 修饰键")
             return false
         }
         guard onQuickHotKeyChange?(definition) ?? true else {
-            quickHotKeyRejection = "该组合已被系统或其他应用占用，请换一个"
+            quickHotKeyRejection = L10n.t("该组合已被系统或其他应用占用，请换一个")
             return false
         }
         quickHotKeyRejection = nil
@@ -982,6 +983,7 @@ final class Buds: NSObject {
         }
         operations = next.operations
         soundRefresh = next.soundRefresh
+        x4Features = next.x4
         unknownEqualizerMode = next.unknownEqualizerMode
         pendingANCLevel = next.pendingANCLevel
         if case .loading = batteryFeature {
@@ -1006,10 +1008,10 @@ final class Buds: NSObject {
             if case .send(let target) = decision {
                 if pendingQuickFeedback == .full { onQuickActionFeedback?(.submitted) }
                 if !set(mode: target) {
-                    _ = reportQuickFailure(lastError ?? "降噪切换未能发送")
+                    _ = reportQuickFailure(lastError ?? L10n.t("降噪切换未能发送"))
                 }
             } else if wasWaiting {
-                _ = reportQuickFailure("未收到当前模式，未执行切换")
+                _ = reportQuickFailure(L10n.t("未收到当前模式，未执行切换"))
             }
         }
         resolveQuickFeedback()
@@ -1057,7 +1059,7 @@ final class Buds: NSObject {
         // once they have actually switched, and that echo is what the UI renders —
         // it is also what keeps this panel and the phone app in agreement.
         guard supportsNoiseControl else {
-            lastError = "此耳机型号尚未适配降噪控制"
+            lastError = L10n.t("此耳机型号尚未适配降噪控制")
             return false
         }
         return submitCommand(.noise(requested, rememberedLevel: ancLevel))
@@ -1083,7 +1085,7 @@ final class Buds: NSObject {
         guard operations[.noise]?.phase.isPending != true else { return false }
         if quickNoiseState.isWaitingForMode { return true }
         guard canQuickNoiseControl else {
-            return reportQuickFailure(isDeviceWriteBusy ? CommandErrorCode.busy.message : "控制通道尚未就绪，请先连接耳机")
+            return reportQuickFailure(isDeviceWriteBusy ? CommandErrorCode.busy.message : L10n.t("控制通道尚未就绪，请先连接耳机"))
         }
         quickNoiseState.confirmedMode = mode
         pendingQuickFeedback = style
@@ -1094,7 +1096,7 @@ final class Buds: NSObject {
         case .send(let target):
             if style == .full { onQuickActionFeedback?(.submitted) }
             guard set(mode: target) else {
-                return reportQuickFailure(lastError ?? "降噪切换未能发送")
+                return reportQuickFailure(lastError ?? L10n.t("降噪切换未能发送"))
             }
             return true
         case .waitForMode:
@@ -1105,7 +1107,7 @@ final class Buds: NSObject {
             scheduleQuickIntentTimeout()
             return true
         case .ignored:
-            return reportQuickFailure("上一项降噪操作尚未结束，请稍候")
+            return reportQuickFailure(L10n.t("上一项降噪操作尚未结束，请稍候"))
         }
     }
 
@@ -1122,7 +1124,7 @@ final class Buds: NSObject {
                   self.quickNoiseState.pendingGeneration == generation else { return }
             self.quickIntentTimeoutWorkItem = nil
             QuickNoiseReducer.cancel(&self.quickNoiseState)
-            _ = self.reportQuickFailure("未收到当前模式，未执行切换")
+            _ = self.reportQuickFailure(L10n.t("未收到当前模式，未执行切换"))
         }
         quickIntentTimeoutWorkItem = work
         scheduleQuickTimeout(max(0, since + QuickNoiseReducer.intentTimeout - quickNow()), work)
@@ -1144,11 +1146,11 @@ final class Buds: NSObject {
         guard operations[.noise]?.phase.isPending != true else { return false }
         cancelQuickIntent()
         guard canQuickNoiseControl else {
-            return reportQuickFailure(isDeviceWriteBusy ? CommandErrorCode.busy.message : "控制通道尚未就绪，请先连接耳机")
+            return reportQuickFailure(isDeviceWriteBusy ? CommandErrorCode.busy.message : L10n.t("控制通道尚未就绪，请先连接耳机"))
         }
         pendingQuickFeedback = .failuresOnly
         guard set(mode: requested) else {
-            return reportQuickFailure(lastError ?? "降噪切换未能发送")
+            return reportQuickFailure(lastError ?? L10n.t("降噪切换未能发送"))
         }
         return true
     }
@@ -1158,11 +1160,11 @@ final class Buds: NSObject {
         guard operations[.noise]?.phase.isPending != true else { return false }
         cancelQuickIntent()
         guard canQuickNoiseControl else {
-            return reportQuickFailure(isDeviceWriteBusy ? CommandErrorCode.busy.message : "控制通道尚未就绪，请先连接耳机")
+            return reportQuickFailure(isDeviceWriteBusy ? CommandErrorCode.busy.message : L10n.t("控制通道尚未就绪，请先连接耳机"))
         }
         pendingQuickFeedback = .failuresOnly
         guard set(ancLevel: requested) else {
-            return reportQuickFailure(lastError ?? "降噪切换未能发送")
+            return reportQuickFailure(lastError ?? L10n.t("降噪切换未能发送"))
         }
         return true
     }
@@ -1207,7 +1209,7 @@ final class Buds: NSObject {
         case .differentState, .timedOut, .sendFailed, .cancelled:
             pendingQuickFeedback = nil
             quickFeedbackOperation = nil
-            onQuickActionFeedback?(.failed(operation.phase.message ?? "降噪切换未确认"))
+            onQuickActionFeedback?(.failed(operation.phase.message ?? L10n.t("降噪切换未确认")))
         case .queued, .sent:
             break
         }
@@ -1218,7 +1220,7 @@ final class Buds: NSObject {
     @discardableResult
     func set(ancLevel requested: ANCLevel) -> Bool {
         guard supportsNoiseControl else {
-            lastError = "此耳机型号尚未适配降噪控制"
+            lastError = L10n.t("此耳机型号尚未适配降噪控制")
             return false
         }
         return submitCommand(.ancLevel(requested))
@@ -1226,7 +1228,7 @@ final class Buds: NSObject {
 
     func set(equalizer preset: EQPreset) {
         guard supportsEqualizer else {
-            lastError = "此耳机型号尚未适配均衡器控制"
+            lastError = L10n.t("此耳机型号尚未适配均衡器控制")
             return
         }
         _ = submitCommand(.equalizer(preset))
@@ -1234,7 +1236,7 @@ final class Buds: NSObject {
 
     func set(gameMode enabled: Bool) {
         guard supportsGameMode else {
-            lastError = "此耳机型号尚未适配游戏模式"
+            lastError = L10n.t("此耳机型号尚未适配游戏模式")
             return
         }
         _ = submitCommand(.gameMode(enabled))
@@ -1255,7 +1257,7 @@ final class Buds: NSObject {
     func refreshDeviceInformation() -> Bool {
         guard deviceInformationRefresh != .loading else { return false }
         guard isControlChannelOpen else {
-            deviceInformationRefresh = .failed("控制通道尚未就绪，请先连接耳机")
+            deviceInformationRefresh = .failed(L10n.t("控制通道尚未就绪，请先连接耳机"))
             return false
         }
         return earbudsSession?.retryDeviceInformationSync() ?? false
@@ -1292,7 +1294,7 @@ final class Buds: NSObject {
     }
 
     func customEqualizerRejection(_ baseline: CustomEqualizer, gains: [Int8]) -> String? {
-        guard let earbudsSession else { return "控制会话不存在，请重新连接耳机" }
+        guard let earbudsSession else { return L10n.t("控制会话不存在，请重新连接耳机") }
         return earbudsSession.customEqualizerRejection(baseline, gains: gains)
     }
 
@@ -1304,7 +1306,28 @@ final class Buds: NSObject {
         submitCommand(.createAndActivate(target))
     }
 
-    var supportsCustomEqualizer: Bool { protocolProfile == .encoAir5Pro }
+    var supportsCustomEqualizer: Bool { protocolProfile.supportsCustomEqualizer }
+    var supportsX4Features: Bool { protocolProfile == .encoX4 }
+
+    func refreshX4Features() { earbudsSession?.refreshX4Features() }
+    func set(adaptiveLevel: AdaptiveANCLevel) { _ = earbudsSession?.set(adaptiveLevel: adaptiveLevel) }
+    func set(spatialAudio: SpatialAudioMode) { _ = earbudsSession?.set(spatialAudio: spatialAudio) }
+    func set(bassWaveCurrent: Int8) { _ = earbudsSession?.set(bassWaveCurrent: bassWaveCurrent) }
+    func set(gameSoundEnabled: Bool) { _ = earbudsSession?.set(gameSoundEnabled: gameSoundEnabled) }
+    func set(promptVolume: Int) { _ = earbudsSession?.set(promptVolume: promptVolume) }
+    func set(featureFlag: X4FeatureFlag, enabled: Bool) { _ = earbudsSession?.set(featureFlag: featureFlag, enabled: enabled) }
+    func set(findEarbuds: Bool) { _ = earbudsSession?.set(findEarbuds: findEarbuds) }
+    func startFitTest() { _ = earbudsSession?.startFitTest() }
+    func startSpineCalibration() { _ = earbudsSession?.startSpineCalibration() }
+    func cancelSpineCalibration() { _ = earbudsSession?.cancelSpineCalibration() }
+    func refreshSpineHistory() { _ = earbudsSession?.refreshSpineHistory() }
+    func set(touchGesture: X4TouchGesture) { _ = earbudsSession?.set(touchGesture: touchGesture) }
+    func operateMultiConnect(_ op: X4MultiConnectOp, addressDisplay: [UInt8]) {
+        _ = earbudsSession?.operateMultiConnect(op, addressDisplay: addressDisplay)
+    }
+    func refreshConnectedDevices() { earbudsSession?.refreshConnectedDevices() }
+    func set(noiseCycleMask: NoiseCycleMask) { _ = earbudsSession?.set(noiseCycleMask: noiseCycleMask) }
+    func set(x4Equalizer: X4EQPreset) { _ = earbudsSession?.set(x4Equalizer: x4Equalizer) }
 
     // MARK: - Mode cycle test
 
@@ -1347,12 +1370,12 @@ final class Buds: NSObject {
 
     private static func describe(_ code: IOReturn) -> String {
         switch code {
-        case kIOReturnSuccess: return "正常"
-        case kIOReturnTimeout: return "连接超时——耳机可能处于休眠、充电盒内或超出范围"
-        case kIOReturnNoDevice: return "未找到设备"
-        case kIOReturnBusy: return "设备忙"
-        case kIOReturnExclusiveAccess: return "设备已被其他应用占用"
-        case kIOReturnNotOpen: return "设备未打开"
+        case kIOReturnSuccess: return L10n.t("正常")
+        case kIOReturnTimeout: return L10n.t("连接超时——耳机可能处于休眠、充电盒内或超出范围")
+        case kIOReturnNoDevice: return L10n.t("未找到设备")
+        case kIOReturnBusy: return L10n.t("设备忙")
+        case kIOReturnExclusiveAccess: return L10n.t("设备已被其他应用占用")
+        case kIOReturnNotOpen: return L10n.t("设备未打开")
         default: return "系统错误（IOReturn \(code)）"
         }
     }

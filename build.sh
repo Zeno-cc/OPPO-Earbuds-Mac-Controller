@@ -24,6 +24,11 @@ trap 'rm -rf "$WORK"' EXIT
 STAGED="$WORK/OPPO Earbuds Mac Controller.app"
 mkdir -p "$STAGED/Contents/MacOS" "$STAGED/Contents/Resources" "$STAGED/Contents/Frameworks"
 cp Resources/Info.plist "$STAGED/Contents/Info.plist"
+for lproj in Resources/*.lproj; do
+    if [[ -d "$lproj" ]]; then
+        cp -R "$lproj" "$STAGED/Contents/Resources/"
+    fi
+done
 set -- "$STAGED/Contents/Info.plist" --configuration "$CONFIG" --public-key-file "$ROOT/Resources/SparklePublicKey.txt"
 if [[ "${BUDSBAR_UPDATE_TEST_BUILD:-0}" == 1 ]]; then set -- "$@" --test-build; fi
 if [[ -n "${BUDSBAR_TEST_FEED_URL:-}" ]]; then set -- "$@" --test-feed-url "$BUDSBAR_TEST_FEED_URL"; fi
@@ -72,7 +77,8 @@ if [[ "$DISTRIBUTION" == 1 ]]; then
     "${sign[@]}" "$STAGED"
     bash scripts/verify-app-bundle.sh "$STAGED" --distribution
 else
-    /usr/bin/codesign --force --sign - "$STAGED"
+    SIGN_IDENTITY=${CODESIGN_IDENTITY:--}
+    /usr/bin/codesign --force --sign "$SIGN_IDENTITY" "$STAGED"
     if [[ "$CONFIG" == release ]]; then
         bash scripts/verify-app-bundle.sh "$STAGED" --local-release
     else

@@ -1,4 +1,5 @@
 import AppKit
+import BudsCore
 import SwiftUI
 
 /// AppDelegate retains this alongside the coordinator; closing does not stop a route.
@@ -14,7 +15,7 @@ final class AudioRoutePanelController: NSObject, NSWindowDelegate {
         panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.initialContentSize),
             styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: true)
         super.init()
-        panel.title = "Mac 音频"
+        panel.title = L10n.t("Mac 音频")
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.level = .floating

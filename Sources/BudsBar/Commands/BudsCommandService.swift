@@ -50,16 +50,16 @@ enum CommandErrorCode: String, Sendable {
 
     var message: String {
         switch self {
-        case .deviceNotReady: return "控制连接未就绪，请先连接耳机"
-        case .userDisconnected: return "已断开连接，请重新连接后再试"
-        case .busy: return "另一项设置正在执行，请稍候"
-        case .unsupported: return "当前耳机不支持此操作"
-        case .eqBindingStale: return "耳机曲线已变化，请重新读取并核对"
-        case .readbackTimeout: return "未能确认设置结果，请重新读取或手动重试"
-        case .differentState: return "耳机返回的状态与请求不同，请重新读取后确认"
-        case .cancelled: return "已取消，未发送设置"
-        case .cancelledAfterSend: return "已停止后续设置，已发送项可能生效"
-        case .sendFailed: return "设置未能发送，请重试"
+        case .deviceNotReady: return L10n.t("控制连接未就绪，请先连接耳机")
+        case .userDisconnected: return L10n.t("已断开连接，请重新连接后再试")
+        case .busy: return L10n.t("另一项设置正在执行，请稍候")
+        case .unsupported: return L10n.t("当前耳机不支持此操作")
+        case .eqBindingStale: return L10n.t("耳机曲线已变化，请重新读取并核对")
+        case .readbackTimeout: return L10n.t("未能确认设置结果，请重新读取或手动重试")
+        case .differentState: return L10n.t("耳机返回的状态与请求不同，请重新读取后确认")
+        case .cancelled: return L10n.t("已取消，未发送设置")
+        case .cancelledAfterSend: return L10n.t("已停止后续设置，已发送项可能生效")
+        case .sendFailed: return L10n.t("设置未能发送，请重试")
         }
     }
 }
@@ -328,10 +328,10 @@ final class BudsCommandService {
         case .gameMode:
             return session.profile.capabilities.contains(.gameMode) ? nil : .unsupported
         case .customEqualizer(let curve, let gains):
-            guard session.profile == .encoAir5Pro else { return .unsupported }
+            guard session.profile.supportsCustomEqualizer else { return .unsupported }
             return session.customEqualizerRejection(curve, gains: gains, leaseID: lease.id) == nil ? nil : .eqBindingStale
         case .manageCustomEqualizer, .createAndActivate:
-            return session.profile == .encoAir5Pro ? nil : .unsupported
+            return session.profile.supportsCustomEqualizer ? nil : .unsupported
         }
     }
 

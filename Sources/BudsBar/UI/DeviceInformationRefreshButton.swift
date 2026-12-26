@@ -33,7 +33,7 @@ struct DeviceInformationRefreshButton: View {
             .foregroundStyle(Color.accentColor)
             .disabled(!isConnected || state == .loading)
             .accessibilityLabel(title)
-            .help("重新读取型号和固件；不会清除已有信息")
+            .help(L10n.t("重新读取型号和固件；不会清除已有信息"))
 
             if case .failed(let message) = state {
                 Text(message)
@@ -41,7 +41,7 @@ struct DeviceInformationRefreshButton: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else if case .cancelled = state {
-                Text("读取已取消")
+                Text(L10n.t("读取已取消"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -66,8 +66,8 @@ struct DeviceInformationRefreshButton: View {
     }
 
     private var title: String {
-        if state == .loading { return "正在刷新设备信息…" }
-        return showsSuccess ? "设备信息已刷新" : "刷新设备信息"
+        if state == .loading { return L10n.t("正在刷新设备信息…") }
+        return showsSuccess ? L10n.t("设备信息已刷新") : L10n.t("刷新设备信息")
     }
 
     private var symbolName: String {

@@ -9,9 +9,9 @@ public enum NoiseMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .noiseCancellation: return "降噪"
-        case .off: return "关闭"
-        case .transparency: return "通透"
+        case .noiseCancellation: return L10n.t("降噪")
+        case .off: return L10n.t("关闭")
+        case .transparency: return L10n.t("通透")
         }
     }
 
@@ -38,19 +38,19 @@ public enum ANCLevel: String, CaseIterable, Identifiable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .mild: return "轻度"
-        case .moderate: return "中度"
-        case .max: return "深度"
-        case .smart: return "智能"
+        case .mild: return L10n.t("轻度")
+        case .moderate: return L10n.t("中度")
+        case .max: return L10n.t("深度")
+        case .smart: return L10n.t("智能")
         }
     }
 
     public var detail: String {
         switch self {
-        case .mild: return "适合家庭和办公室等安静场所"
-        case .moderate: return "适合街道和商场等嘈杂场所"
-        case .max: return "适合飞机和火车等非常嘈杂的场所"
-        case .smart: return "耳机自动选择降噪强度"
+        case .mild: return L10n.t("适合家庭和办公室等安静场所")
+        case .moderate: return L10n.t("适合街道和商场等嘈杂场所")
+        case .max: return L10n.t("适合飞机和火车等非常嘈杂的场所")
+        case .smart: return L10n.t("耳机自动选择降噪强度")
         }
     }
 }
@@ -66,9 +66,9 @@ public enum EQPreset: UInt8, CaseIterable, Identifiable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .original: return "至臻原音"
-        case .vocals: return "纯享人声"
-        case .bass: return "澎湃低音"
+        case .original: return L10n.t("至臻原音")
+        case .vocals: return L10n.t("纯享人声")
+        case .bass: return L10n.t("澎湃低音")
         }
     }
 }
@@ -98,6 +98,9 @@ public enum BudsProtocol {
     public static let opcodeEqualizerReport: UInt16 = 0x0405
     public static let opcodeGameModeQuery: UInt16 = 0x0d01
     public static let opcodeGameModeResponse: UInt16 = 0x0d81
+    public static let opcodeNoiseModeQuery: UInt16 = 0x0c01
+    public static let opcodeNoiseModeResponse: UInt16 = 0x0c81
+    public static let opcodeEventSubscribeResponse: UInt16 = 0x0582
     public static let gameModeFeatureID: UInt8 = 0x06
 
     public struct Frame {
@@ -153,7 +156,7 @@ public enum BudsProtocol {
         profile: Profile,
         zeroMeansUnknown: Bool
     ) -> BatteryReading? {
-        if profile == .encoAir5Pro {
+        if profile == .encoAir5Pro || profile == .encoX4 {
             let level = Int(value & 0x7f)
             guard level <= 100, !(zeroMeansUnknown && value == 0) else { return nil }
             return BatteryReading(level: level, isCharging: value & 0x80 != 0)
@@ -329,6 +332,31 @@ public enum BudsProtocol {
                 return .placement(slot, placement)
             }
         }
+    }
+
+    /// Decodes a `0x010C [01 01]` noise-mode query response (`0x810C`):
+    /// `00 <subtype=01> <type=01> <mask LE...>`.
+    public static func interpretNoiseModeResponse(
+        _ frame: Frame,
+        profile: Profile
+    ) -> [Update] {
+        guard profile.capabilities.contains(.noiseControl),
+              frame.opcode == opcodeNoiseModeResponse,
+              frame.payload.count >= 4,
+              frame.payload[0] == 0x00,
+              frame.payload[1] == 0x01,
+              frame.payload[2] == 0x01
+        else { return [] }
+        let value: UInt16
+        if profile.modeValueBytes == 2 {
+            guard frame.payload.count >= 5 else { return [] }
+            value = UInt16(frame.payload[3]) | UInt16(frame.payload[4]) << 8
+        } else {
+            value = UInt16(frame.payload[3])
+        }
+        guard let decoded = profile.decodeNoiseMode(value) else { return [] }
+        guard decoded.mode == .noiseCancellation else { return [.noiseMode(decoded.mode)] }
+        return [.noiseMode(decoded.mode), .ancLevel(decoded.level)]
     }
 
     /// Decodes the Air5 response observed for the read-only `06 01` battery query.

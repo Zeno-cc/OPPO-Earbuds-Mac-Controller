@@ -90,9 +90,9 @@ final class EQDraftReadback {
         case unavailable, failed, timeout
         var errorDescription: String? {
             switch self {
-            case .unavailable: return "耳机会话已变化或控制通道未就绪；草稿已保留。"
-            case .failed: return "最新曲线读取失败；未发送设置，草稿已保留。"
-            case .timeout: return "最新曲线读取超时；未发送设置，草稿已保留。"
+            case .unavailable: return L10n.t("耳机会话已变化或控制通道未就绪；草稿已保留。")
+            case .failed: return L10n.t("最新曲线读取失败；未发送设置，草稿已保留。")
+            case .timeout: return L10n.t("最新曲线读取超时；未发送设置，草稿已保留。")
             }
         }
     }

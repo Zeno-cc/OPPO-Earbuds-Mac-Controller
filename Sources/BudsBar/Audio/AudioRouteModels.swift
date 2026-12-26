@@ -1,8 +1,9 @@
 import Foundation
+import BudsCore
 
 enum AudioRouteDirection: String, CaseIterable, Sendable {
     case input, output
-    var title: String { self == .input ? "输入" : "输出" }
+    var title: String { self == .input ? L10n.t("输入") : L10n.t("输出") }
 }
 
 struct AudioRouteDevice: Identifiable, Equatable, Sendable {
@@ -55,17 +56,17 @@ enum AudioRouteError: Error, Equatable, Sendable {
     case hardware(operation: String, status: Int32)
     var message: String {
         switch self {
-        case .disabled: return "Mac 音频功能已关闭，未继续设置。"
-        case .busy: return "正在处理另一个音频请求。"
-        case .selectionRequired: return "请明确选择当前可用的输入和输出设备。"
-        case .outputConfirmationRequired: return "请先确认所选输出对应你的耳机。"
+        case .disabled: return L10n.t("Mac 音频功能已关闭，未继续设置。")
+        case .busy: return L10n.t("正在处理另一个音频请求。")
+        case .selectionRequired: return L10n.t("请明确选择当前可用的输入和输出设备。")
+        case .outputConfirmationRequired: return L10n.t("请先确认所选输出对应你的耳机。")
         case .unavailable(let d): return "所选\(d.title)设备不可用，请重新选择；不会替换为同名设备。"
         case .notSettable(let d): return "系统默认\(d.title)当前不可设置。"
         case .externalChange(let d): return "\(d.title)已由外部修改，未覆盖。"
         case .originalUnavailable(let d): return "原\(d.title)设备离线或不支持该方向，未恢复。"
         case .timeout(let d): return "\(d.title)未在等待时间内获得监听及读回确认，可能已经生效。"
-        case .cancelled: return "音频请求已取消，已发送的设置可能生效。"
-        case .released: return "音频协调器已释放，未继续设置。"
+        case .cancelled: return L10n.t("音频请求已取消，已发送的设置可能生效。")
+        case .released: return L10n.t("音频协调器已释放，未继续设置。")
         case .hardware(let operation, let status): return "系统音频\(operation)失败（\(status)）。"
         }
     }
@@ -105,16 +106,16 @@ struct RouteReceipt: Equatable, Sendable {
         set { if direction == .input { input = newValue } else { output = newValue } }
     }
     var summary: String {
-        let verb = restoringRequestID == nil ? "应用" : "恢复"
+        let verb = restoringRequestID == nil ? L10n.t("应用") : L10n.t("恢复")
         switch phase {
-        case .preflight: return "正在检查音频设备…"
+        case .preflight: return L10n.t("正在检查音频设备…")
         case .running:
             let field = input.phase == .sending || input.phase == .waiting ? input : output
             return "正在等待\(field.direction.title)设备的真实结果…"
         case .completed: return "音频搭配已\(verb)，输入和输出均已确认。"
-        case .partial: return "音频搭配部分\(verb)。\(error?.message ?? "请查看各项结果。")"
-        case .failed: return error?.message ?? "音频搭配未完成。"
-        case .cancelled: return error?.message ?? "音频请求已停止。"
+        case .partial: return "音频搭配部分\(verb)。\(error?.message ?? L10n.t("请查看各项结果。"))"
+        case .failed: return error?.message ?? L10n.t("音频搭配未完成。")
+        case .cancelled: return error?.message ?? L10n.t("音频请求已停止。")
         }
     }
 }

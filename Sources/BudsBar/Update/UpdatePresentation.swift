@@ -1,4 +1,5 @@
 import Foundation
+import BudsCore
 
 enum AppUpdatePhase: Equatable {
     case idle, checking, noUpdate, available(String), downloading(String), verifying(String)
@@ -6,27 +7,30 @@ enum AppUpdatePhase: Equatable {
 
     var title: String {
         switch self {
-        case .idle: return "随时保持最新"
-        case .checking: return "正在检查更新…"
-        case .noUpdate: return "暂无可安装的更新"
-        case .available(let version): return "v\(version) 可以更新"
-        case .downloading(let version): return "正在下载 v\(version)"
-        case .verifying: return "正在验证更新…"
-        case .readyToInstall(let version): return "v\(version) 已准备就绪"
-        case .installing: return "正在安装更新…"
-        case .failed: return "更新未完成"
-        case .unavailable: return "此构建未启用安全更新"
+        case .idle: return L10n.t("随时保持最新")
+        case .checking: return L10n.t("正在检查更新…")
+        case .noUpdate: return L10n.t("暂无可安装的更新")
+        case .available(let version):
+            return L10n.pick(zh: "v\(version) 可以更新", en: "v\(version) Available", ru: "Доступна версия v\(version)")
+        case .downloading(let version):
+            return L10n.pick(zh: "正在下载 v\(version)", en: "Downloading v\(version)", ru: "Загрузка v\(version)")
+        case .verifying: return L10n.t("正在验证更新…")
+        case .readyToInstall(let version):
+            return L10n.pick(zh: "v\(version) 已准备就绪", en: "v\(version) Ready to Install", ru: "v\(version) готова к установке")
+        case .installing: return L10n.t("正在安装更新…")
+        case .failed: return L10n.t("更新未完成")
+        case .unavailable: return L10n.t("此构建未启用安全更新")
         }
     }
 
     var detail: String {
         switch self {
         case .unavailable(let reason): return reason
-        case .failed: return "请稍后重试。当前版本仍可正常使用。"
-        case .checking: return "正在连接官方更新源，不影响耳机控制。"
+        case .failed: return L10n.t("请稍后重试。当前版本仍可正常使用。")
+        case .checking: return L10n.t("正在连接官方更新源，不影响耳机控制。")
         case .downloading, .verifying, .readyToInstall, .installing:
-            return "请在更新窗口中继续；设置和 Mac 本地 EQ 方案会保留。"
-        default: return "更新包经签名验证，确认后再安装并重启。"
+            return L10n.t("请在更新窗口中继续；设置和 Mac 本地 EQ 方案会保留。")
+        default: return L10n.t("更新包经签名验证，确认后再安装并重启。")
         }
     }
 
@@ -115,7 +119,7 @@ struct UpdateConfiguration {
     }
 
     static func versionLabel(_ info: [String: Any]) -> String {
-        guard let version = info["CFBundleShortVersionString"] as? String, !version.isEmpty else { return "版本未知" }
+        guard let version = info["CFBundleShortVersionString"] as? String, !version.isEmpty else { return L10n.t("版本未知") }
         return "v\(version)"
     }
 }

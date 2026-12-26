@@ -1,4 +1,5 @@
 import AppKit
+import BudsCore
 import Observation
 import OSLog
 import Sparkle
@@ -29,12 +30,12 @@ final class UpdateCoordinator: NSObject, SPUUpdaterDelegate, @MainActor SPUStand
         guard !didStart else { return }
         didStart = true
         guard bundle.bundleURL.pathExtension == "app" else {
-            presentation.advance(to: .unavailable("请使用已打包的 App，命令行构建不启动更新。"))
+            presentation.advance(to: .unavailable(L10n.t("请使用已打包的 App，命令行构建不启动更新。")))
             return
         }
         do { try UpdateConfiguration.validate(bundle.infoDictionary ?? [:]) }
         catch {
-            presentation.advance(to: .unavailable("发布者需要配置更新公钥。当前构建不会下载或安装未验证的更新。"))
+            presentation.advance(to: .unavailable(L10n.t("发布者需要配置更新公钥。当前构建不会下载或安装未验证的更新。")))
             log.error("Updater configuration rejected")
             return
         }
@@ -55,7 +56,7 @@ final class UpdateCoordinator: NSObject, SPUUpdaterDelegate, @MainActor SPUStand
             ]
         } catch {
             self.controller = nil
-            presentation.advance(to: .unavailable("无法启动安全更新，请使用官方安装包。"))
+            presentation.advance(to: .unavailable(L10n.t("无法启动安全更新，请使用官方安装包。")))
             record(error)
         }
     }

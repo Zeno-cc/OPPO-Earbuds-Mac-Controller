@@ -61,17 +61,17 @@ enum EQExchangeCodec {
     }
 
     static func decode(_ data: Data) throws -> Document {
-        guard data.count <= maximumBytes else { throw ExchangeError.invalid("文件超过 256 KiB，未导入。") }
-        guard String(data: data, encoding: .utf8) != nil else { throw ExchangeError.invalid("文件必须使用 UTF-8 编码。") }
+        guard data.count <= maximumBytes else { throw ExchangeError.invalid(L10n.t("文件超过 256 KiB，未导入。")) }
+        guard String(data: data, encoding: .utf8) != nil else { throw ExchangeError.invalid(L10n.t("文件必须使用 UTF-8 编码。")) }
         let object: Any
         do { object = try JSONSerialization.jsonObject(with: data) }
-        catch { throw ExchangeError.invalid("JSON 无法读取，请修正文件后重试。") }
+        catch { throw ExchangeError.invalid(L10n.t("JSON 无法读取，请修正文件后重试。")) }
         guard let root = object as? [String: Any], root["format"] as? String == "oppo-earbuds-eq",
               integer(root["schemaVersion"]) == 1, root["profile"] as? String == "encoAir5Pro" else {
-            throw ExchangeError.invalid("不支持此格式、版本或耳机 Profile。")
+            throw ExchangeError.invalid(L10n.t("不支持此格式、版本或耳机 Profile。"))
         }
         guard let entries = root["schemes"] as? [Any], entries.count <= maximumSchemes else {
-            throw ExchangeError.invalid("schemes 必须是数组且最多 100 条，未导入。")
+            throw ExchangeError.invalid(L10n.t("schemes 必须是数组且最多 100 条，未导入。"))
         }
         var schemes: [Scheme] = []
         var invalid: [String] = []
@@ -119,7 +119,7 @@ enum EQExchangeCodec {
     }
 
     static func confirm(_ preview: Preview, store: LocalEqualizerStore) async throws -> Confirmation {
-        guard preview.invalidCount == 0 else { throw ExchangeError.invalid("存在无效方案，整批未导入。") }
+        guard preview.invalidCount == 0 else { throw ExchangeError.invalid(L10n.t("存在无效方案，整批未导入。")) }
         let latest = try await store.snapshot()
         guard !latest.isReadOnly else { throw LocalEqualizerStore.StoreError.readOnly(latest.readOnlyReason!) }
         guard latest.library.revision == preview.libraryRevision else {
@@ -135,7 +135,7 @@ enum EQExchangeCodec {
 
     static func encode(_ selected: [LocalEqualizerScheme]) throws -> Data {
         guard selected.count <= maximumSchemes, selected.allSatisfy({ validName($0.name) && $0.draft != nil }) else {
-            throw ExchangeError.invalid("所选方案无效或超过 100 条，未导出。")
+            throw ExchangeError.invalid(L10n.t("所选方案无效或超过 100 条，未导出。"))
         }
         struct Envelope: Encodable {
             let format = "oppo-earbuds-eq"
@@ -148,7 +148,7 @@ enum EQExchangeCodec {
         let data = try encoder.encode(Envelope(schemes: selected.map {
             Scheme(id: $0.id, name: $0.name, frequenciesHz: $0.frequenciesHz, gainsDb: $0.gainsDb)
         }))
-        guard data.count <= maximumBytes else { throw ExchangeError.invalid("导出内容超过 256 KiB，请减少所选方案。") }
+        guard data.count <= maximumBytes else { throw ExchangeError.invalid(L10n.t("导出内容超过 256 KiB，请减少所选方案。")) }
         return data
     }
 }

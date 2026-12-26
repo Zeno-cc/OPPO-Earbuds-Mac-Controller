@@ -23,15 +23,15 @@ struct SceneStatusRow: View {
                 }
             }
             if !state.phase.isTerminal {
-                Button("取消", action: cancel).buttonStyle(.borderless)
+                Button(L10n.t("取消"), action: cancel).buttonStyle(.borderless)
             } else if state.phase != .completed {
-                Button("重试", action: retry).buttonStyle(.borderless)
+                Button(L10n.t("重试"), action: retry).buttonStyle(.borderless)
             }
             Button { showsDetails.toggle() } label: {
                 Image(systemName: "info.circle")
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("场景执行详情")
+            .accessibilityLabel(L10n.t("场景执行详情"))
             .popover(isPresented: $showsDetails) {
                 VStack(alignment: .leading, spacing: 8) {
                     SectionHeader(ScenePresentation.status(state))
@@ -59,11 +59,11 @@ struct SceneSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if coordinator.scenes.isEmpty {
-                Button(action: manage) { Label("创建场景", systemImage: "plus.circle") }
+                Button(action: manage) { Label(L10n.t("创建场景"), systemImage: "plus.circle") }
                     .buttonStyle(.borderless)
             } else if buds.supportsCustomEqualizer {
                 HStack {
-                    Menu("选择场景") {
+                    Menu(L10n.t("选择场景")) {
                         let favorites = ScenePresentation.favorites(coordinator.scenes)
                         let others = ScenePresentation.overflow(coordinator.scenes)
                         sceneItems(favorites)
@@ -75,16 +75,16 @@ struct SceneSection: View {
                     .disabled(coordinator.isRunning || buds.isDeviceWriteBusy)
 
                     Spacer()
-                    Button("管理", action: manage)
+                    Button(L10n.t("管理"), action: manage)
                         .buttonStyle(.borderless)
-                        .accessibilityLabel("管理场景")
-                        .help("管理场景")
+                        .accessibilityLabel(L10n.t("管理场景"))
+                        .help(L10n.t("管理场景"))
                 }
                 .frame(minHeight: 26)
             } else {
-                Button(action: manage) { Label("管理 Mac 场景", systemImage: "slider.horizontal.3") }
+                Button(action: manage) { Label(L10n.t("管理 Mac 场景"), systemImage: "slider.horizontal.3") }
                     .buttonStyle(.borderless)
-                    .help("连接 Air5 Pro 后可应用；其他型号保留原有控制")
+                    .help(L10n.t("连接 Air5 Pro 后可应用；其他型号保留原有控制"))
             }
             if let state = coordinator.status {
                 SceneStatusRow(state: state, response: response, cancel: coordinator.cancel, retry: retry)
@@ -154,8 +154,8 @@ struct SceneSection: View {
     }
 
     private func help(_ scene: SceneDefinition) -> String {
-        if !buds.isControlChannelOpen { return "请先连接 Air5 Pro；场景不会排队到重连后执行" }
-        if !coordinator.hasValidBinding(for: scene) { return "需要在管理窗口配置 EQ" }
+        if !buds.isControlChannelOpen { return L10n.t("请先连接 Air5 Pro；场景不会排队到重连后执行") }
+        if !coordinator.hasValidBinding(for: scene) { return L10n.t("需要在管理窗口配置 EQ") }
         return ScenePresentation.summary(scene)
     }
 

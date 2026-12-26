@@ -1,4 +1,5 @@
 import AppKit
+import BudsCore
 import SwiftUI
 
 /// Native responder actions keep shortcuts available while an inline decision is visible.
@@ -33,7 +34,7 @@ final class SceneEditorPanelController: NSObject, NSWindowDelegate {
         panel = SceneEditorPanel(contentRect: NSRect(origin: .zero, size: Self.initialContentSize),
             styleMask: Self.styleMask, backing: .buffered, defer: true)
         super.init()
-        panel.title = "场景管理"
+        panel.title = L10n.t("场景管理")
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.level = .floating

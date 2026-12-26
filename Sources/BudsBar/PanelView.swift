@@ -80,7 +80,7 @@ struct PanelView: View {
         .scrollDisabled(!isContentOverflowing)
         .frame(height: viewportHeight)
         .clipped()
-        .accessibilityLabel("耳机控制")
+        .accessibilityLabel(L10n.t("耳机控制"))
     }
 
     @ViewBuilder
@@ -104,6 +104,11 @@ struct PanelView: View {
                         SoundSection(buds: buds)
                     }
 
+                    if buds.supportsX4Features {
+                        PanelDivider()
+                        X4FeaturesSection(buds: buds)
+                    }
+
                     if !buds.supportsNoiseControl && !supportsSound {
                         unsupportedDeviceNote
                     }
@@ -118,9 +123,9 @@ struct PanelView: View {
 
     private var unsupportedDeviceNote: some View {
         VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
-            Label("此型号尚未适配控制功能", systemImage: "info.circle")
+            Label(L10n.t("此型号尚未适配控制功能"), systemImage: "info.circle")
                 .font(.callout.weight(.medium))
-            Text("当前仍会显示耳机能够上报的电量，但不会发送降噪等型号专用命令。")
+            Text(L10n.t("当前仍会显示耳机能够上报的电量，但不会发送降噪等型号专用命令。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -139,22 +144,22 @@ struct PanelView: View {
             Button {
                 buds.onCustomEqualizerRequested?()
             } label: {
-                Label("Mac 本地 EQ 方案", systemImage: "internaldrive")
+                Label(L10n.t("Mac 本地 EQ 方案"), systemImage: "internaldrive")
             }
             .buttonStyle(.borderless)
-            .help("离线编辑和保存方案；连接 Air5 Pro 后再应用")
+            .help(L10n.t("离线编辑和保存方案；连接 Air5 Pro 后再应用"))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var disconnectedMessage: String {
         if buds.requiresDeviceSelection {
-            return "检测到多副兼容耳机，请从上方列表选择要控制的设备。"
+            return L10n.t("检测到多副兼容耳机，请从上方列表选择要控制的设备。")
         }
         if buds.isPaired {
-            return "请将耳机从充电盒中取出，然后点击连接。"
+            return L10n.t("请将耳机从充电盒中取出，然后点击连接。")
         }
-        return "没有找到支持此协议的已配对耳机。请先在蓝牙设置中配对 OPPO 耳机。"
+        return L10n.t("没有找到支持此协议的已配对耳机。请先在蓝牙设置中配对 OPPO 耳机。")
     }
 
     private var effectiveErrorHeight: CGFloat {

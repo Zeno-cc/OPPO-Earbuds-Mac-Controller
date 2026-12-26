@@ -1,11 +1,14 @@
 import SwiftUI
+import BudsCore
 
 struct WhatsNewView: View {
     /// One width for every release panel, so the copy wraps predictably instead of being
     /// squeezed into a fixed window height.
     static let contentWidth: CGFloat = 400
     static let version = "1.8.0"
-    static let title = "v\(version) 新功能"
+    static var title: String {
+        L10n.pick(zh: "v\(version) 新功能", en: "What's New in v\(version)", ru: "Что нового в v\(version)")
+    }
 
     let dismiss: () -> Void
 
@@ -16,20 +19,20 @@ struct WhatsNewView: View {
                 VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
                     Text(Self.title)
                         .font(.system(size: PanelDesignTokens.deviceNameSize, weight: .semibold))
-                    Text("声音有回应")
+                    Text(L10n.t("声音有回应"))
                         .foregroundStyle(.secondary)
                 }
             }
 
-            feature("降噪与通透", symbol: "waveform", detail: "耳机确认切换后，降噪波纹向内收，通透波纹向外展开。")
-            feature("重连与电量", symbol: "earbuds", detail: "重新连上时，双耳图标轻轻靠拢。电量条随读数填充，充电时闪过一道亮光。")
-            feature("调整 EQ", symbol: "slider.horizontal.3", detail: "拖动滑块，曲线跟着变化。松手时，曲线像琴弦一样轻颤。")
-            feature("场景进度", symbol: "checkmark.circle", detail: "逐项查看执行结果。全部满足后才显示勾号。选择床形图标可指定睡眠动效。")
+            feature(L10n.t("降噪与通透"), symbol: "waveform", detail: L10n.t("耳机确认切换后，降噪波纹向内收，通透波纹向外展开。"))
+            feature(L10n.t("重连与电量"), symbol: "earbuds", detail: L10n.t("重新连上时，双耳图标轻轻靠拢。电量条随读数填充，充电时闪过一道亮光。"))
+            feature(L10n.t("调整 EQ"), symbol: "slider.horizontal.3", detail: L10n.t("拖动滑块，曲线跟着变化。松手时，曲线像琴弦一样轻颤。"))
+            feature(L10n.t("场景进度"), symbol: "checkmark.circle", detail: L10n.t("逐项查看执行结果。全部满足后才显示勾号。选择床形图标可指定睡眠动效。"))
 
             PanelDivider()
             HStack {
                 Spacer()
-                Button("知道了", action: dismiss)
+                Button(L10n.t("知道了"), action: dismiss)
                     .keyboardShortcut(.defaultAction)
             }
         }

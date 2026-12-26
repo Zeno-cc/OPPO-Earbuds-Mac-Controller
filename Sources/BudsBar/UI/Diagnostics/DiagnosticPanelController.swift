@@ -1,4 +1,5 @@
 import AppKit
+import BudsCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -37,7 +38,7 @@ final class DiagnosticPanelController: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: true)
         super.init()
         destination.window = panel
-        panel.title = "连接诊断"
+        panel.title = L10n.t("连接诊断")
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.delegate = self

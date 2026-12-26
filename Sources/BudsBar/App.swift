@@ -594,12 +594,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // whatever it last rendered.
         buds.refreshConnectionState()
         guard !buds.panelWillOpen() else { return }
+        NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
 
         // Stands in for `.transient`'s click-away dismissal. A global monitor sees only
         // events destined for other apps, so clicks inside the panel — the toggle, the mode
         // buttons — never reach it. Mouse events need no Accessibility grant; key events do.
+        if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown]
         ) { [weak self] _ in
@@ -666,9 +668,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItemTooltip: String {
         let state: String
         if buds.isBusy {
-            state = buds.isSwitchedOff ? "正在断开" : "正在连接"
+            state = buds.isSwitchedOff ? L10n.t("正在断开") : L10n.t("正在连接")
         } else {
-            state = buds.isConnected ? "已连接" : "未连接"
+            state = buds.isConnected ? L10n.t("已连接") : L10n.t("未连接")
         }
         var parts = [buds.name, state]
         if let battery = buds.menuBarBatteryPresentation.tooltip {

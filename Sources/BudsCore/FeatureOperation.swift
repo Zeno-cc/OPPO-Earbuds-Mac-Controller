@@ -17,10 +17,10 @@ public enum OperationPhase: Equatable, Sendable {
 
     public var message: String? {
         switch self {
-        case .differentState: return "耳机返回的状态与请求不同，请重新读取后确认"
-        case .timedOut: return "未能确认设置结果，请重新读取或手动重试"
-        case .sendFailed: return "设置未能发送"
-        case .cancelled: return "连接已中断，设置结果未确认"
+        case .differentState: return L10n.t("耳机返回的状态与请求不同，请重新读取后确认")
+        case .timedOut: return L10n.t("未能确认设置结果，请重新读取或手动重试")
+        case .sendFailed: return L10n.t("设置未能发送")
+        case .cancelled: return L10n.t("连接已中断，设置结果未确认")
         default: return nil
         }
     }

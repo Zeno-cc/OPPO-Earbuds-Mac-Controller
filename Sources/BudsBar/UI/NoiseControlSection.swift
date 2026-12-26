@@ -8,7 +8,7 @@ struct NoiseControlSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
             HStack {
-                SectionHeader("降噪")
+                SectionHeader(L10n.t("降噪"))
                 Spacer()
                 NoiseHelpPopover()
             }
@@ -20,7 +20,7 @@ struct NoiseControlSection: View {
                 size: .primary,
                 isEnabled: canSwitchModes,
                 isBusy: isNoisePending,
-                accessibilityLabel: "降噪模式",
+                accessibilityLabel: L10n.t("降噪模式"),
                 responseBuds: buds,
                 label: { $0.label },
                 action: { buds.set(mode: $0) })
@@ -33,16 +33,16 @@ struct NoiseControlSection: View {
                     size: .secondary,
                     isEnabled: canSwitchModes,
                     isBusy: isNoisePending,
-                    accessibilityLabel: "降噪强度",
+                    accessibilityLabel: L10n.t("降噪强度"),
                     responseBuds: buds,
                     label: { $0.label },
                     action: { buds.set(ancLevel: $0) })
-                .help(buds.ancLevel?.detail ?? "降噪强度未知")
-                .accessibilityHint(buds.ancLevel?.detail ?? "降噪强度未知")
+                .help(buds.ancLevel?.detail ?? L10n.t("降噪强度未知"))
+                .accessibilityHint(buds.ancLevel?.detail ?? L10n.t("降噪强度未知"))
                 .transition(.opacity.animation(reduceMotion
                     ? MotionTokens.feedback : .easeOut(duration: MotionTokens.standard)))
                 if buds.ancLevel == nil {
-                    Text("降噪强度未知").font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.t("降噪强度未知")).font(.caption).foregroundStyle(.secondary)
                 }
             }
 
@@ -71,7 +71,7 @@ struct NoiseControlSection: View {
     }
 
     private var modeSwitchingNote: String? {
-        if !buds.supportsNoiseControl { return "此耳机型号尚未适配降噪控制" }
-        return buds.isControlChannelOpen ? nil : "正在等待控制通道…"
+        if !buds.supportsNoiseControl { return L10n.t("此耳机型号尚未适配降噪控制") }
+        return buds.isControlChannelOpen ? nil : L10n.t("正在等待控制通道…")
     }
 }

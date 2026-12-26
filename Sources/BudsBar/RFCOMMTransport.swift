@@ -55,7 +55,7 @@ private final class RFCOMMDriver {
         DispatchQueue.global(qos: .userInitiated).async { [address = device.addressString] in
             guard let address, let device = IOBluetoothDevice(addressString: address) else {
                 DispatchQueue.main.async {
-                    self.lifecycle.discoveryFailed("未找到耳机控制服务", generation: generation)
+                    self.lifecycle.discoveryFailed(L10n.t("未找到耳机控制服务"), generation: generation)
                 }
                 return
             }
@@ -73,13 +73,13 @@ private final class RFCOMMDriver {
             var channelID: BluetoothRFCOMMChannelID = 0
             guard let record else {
                 DispatchQueue.main.async {
-                    self.lifecycle.discoveryFailed("未找到耳机控制服务", generation: generation)
+                    self.lifecycle.discoveryFailed(L10n.t("未找到耳机控制服务"), generation: generation)
                 }
                 return
             }
             guard record.getRFCOMMChannelID(&channelID) == kIOReturnSuccess else {
                 DispatchQueue.main.async {
-                    self.lifecycle.discoveryFailed("耳机控制通道不可用", generation: generation)
+                    self.lifecycle.discoveryFailed(L10n.t("耳机控制通道不可用"), generation: generation)
                 }
                 return
             }

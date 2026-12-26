@@ -1,0 +1,3 @@
+"CFBundleName" = "OPPO 耳机控制";
+"CFBundleDisplayName" = "OPPO 耳机控制";
+"NSBluetoothAlwaysUsageDescription" = "OPPO 耳机控制需要通过蓝牙读取耳机电量并切换降噪模式。";

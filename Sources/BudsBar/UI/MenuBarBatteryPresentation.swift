@@ -47,9 +47,14 @@ struct MenuBarBatteryPresentation: Equatable {
         text = line(left) + "\n" + secondLine
 
         func describe(_ slot: Slot) -> String {
-            let label = slot.slot == .left ? "左耳" : slot.slot == .right ? "右耳" : "充电盒"
-            guard let level = slot.level else { return "\(label) 未知" }
-            return "\(label) \(level)%\(slot.isCharging == true ? "（充电中）" : "")"
+            let label = slot.slot == .left ? L10n.t("左耳") : slot.slot == .right ? L10n.t("右耳") : L10n.t("充电盒")
+            guard let level = slot.level else {
+                return L10n.pick(zh: "\(label) 未知", en: "\(label) Unknown", ru: "\(label): неизвестно")
+            }
+            return L10n.pick(
+                zh: "\(label) \(level)%\(slot.isCharging == true ? "（充电中）" : "")",
+                en: "\(label) \(level)%\(slot.isCharging == true ? " (Charging)" : "")",
+                ru: "\(label) \(level)%\(slot.isCharging == true ? " (заряжается)" : "")")
         }
         var described = [describe(left), describe(right)]
         if box.level != nil { described.append(describe(box)) }

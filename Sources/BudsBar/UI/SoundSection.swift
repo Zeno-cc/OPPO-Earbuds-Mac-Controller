@@ -8,17 +8,17 @@ struct SoundSection: View {
         VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
             if buds.supportsEqualizer {
                 HStack {
-                    SectionHeader("音效")
+                    SectionHeader(L10n.t("音效"))
                     Spacer()
                     if buds.supportsCustomEqualizer {
                         Button {
                             buds.onCustomEqualizerRequested?()
                         } label: {
-                            Label("自定义均衡器", systemImage: "slider.vertical.3")
+                            Label(L10n.t("自定义均衡器"), systemImage: "slider.vertical.3")
                                 .font(.callout)
                         }
                         .buttonStyle(.borderless)
-                        .help("编辑耳机曲线或 Mac 本地方案")
+                        .help(L10n.t("编辑耳机曲线或 Mac 本地方案"))
                     }
                 }
 
@@ -28,15 +28,16 @@ struct SoundSection: View {
                     buds.equalizerFeature,
                     refresh: buds.soundRefresh[.equalizer] ?? .idle,
                     pending: isEqualizerPending,
-                    loadingText: "正在读取均衡器…")
+                    loadingText: L10n.t("正在读取均衡器…"))
                 if let message = buds.operations[.equalizer]?.phase.message {
                     Text(message).font(.caption).foregroundStyle(.secondary)
                 }
                 if case .ready(let curves) = buds.customEqualizerFeature,
                    let selected = curves.first(where: \.isSelected) {
-                    Text("自定义：\(selected.name)").font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.pick(zh: "自定义：\(selected.name)", en: "Custom: \(selected.name)", ru: "Свой: \(selected.name)"))
+                .font(.caption).foregroundStyle(.secondary)
                 } else if buds.unknownEqualizerMode != nil {
-                    Text("当前均衡器模式暂未识别")
+                    Text(L10n.t("当前均衡器模式暂未识别"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if buds.supportsGameMode {
@@ -47,7 +48,7 @@ struct SoundSection: View {
             if buds.supportsGameMode {
                 gameModeRow
                     .frame(minHeight: 26)
-                    .help("降低游戏声音延迟")
+                    .help(L10n.t("降低游戏声音延迟"))
             }
         }
     }
@@ -61,13 +62,13 @@ struct SoundSection: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
-                Text("游戏模式")
+                Text(L10n.t("游戏模式"))
                     .font(.subheadline.weight(.medium))
                 featureStatus(
                     buds.gameModeFeature,
                     refresh: buds.soundRefresh[.gameMode] ?? .idle,
                     pending: isGameModePending,
-                    loadingText: "正在读取游戏模式…")
+                    loadingText: L10n.t("正在读取游戏模式…"))
                 if let message = buds.operations[.gameMode]?.phase.message {
                     Text(message).font(.caption).foregroundStyle(.secondary)
                 }
@@ -80,23 +81,23 @@ struct SoundSection: View {
                     if isGameModePending {
                         ProgressView()
                             .controlSize(.mini)
-                            .accessibilityLabel("正在同步游戏模式")
+                            .accessibilityLabel(L10n.t("正在同步游戏模式"))
                             .transition(.opacity.animation(MotionTokens.feedback))
                     }
                 }
                 .frame(width: 16, height: 16)
 
-                Toggle("游戏模式", isOn: Binding(
+                Toggle(L10n.t("游戏模式"), isOn: Binding(
                     get: { currentGameMode },
                     set: { buds.set(gameMode: $0) }))
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .labelsHidden()
                     .disabled(!canControlSoundFeatures || isGameModePending)
-                    .accessibilityLabel("游戏模式")
+                    .accessibilityLabel(L10n.t("游戏模式"))
                     .accessibilityValue(isGameModePending
-                        ? "正在同步，当前" + (currentGameMode ? "已开启" : "已关闭")
-                        : (currentGameMode ? "已开启" : "已关闭"))
+                        ? L10n.t("正在同步，当前") + (currentGameMode ? L10n.t("已开启") : L10n.t("已关闭"))
+                        : (currentGameMode ? L10n.t("已开启") : L10n.t("已关闭")))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -136,7 +137,7 @@ struct SoundSection: View {
         } else if case .failed(let message) = refresh {
             HStack {
                 Text(message).font(.caption).foregroundStyle(.secondary)
-                Button("重试") { buds.refreshSoundFeatures(force: true) }.controlSize(.small)
+                Button(L10n.t("重试")) { buds.refreshSoundFeatures(force: true) }.controlSize(.small)
             }
         } else {
             switch state {
@@ -152,7 +153,7 @@ struct SoundSection: View {
                     Text(message)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Button("重试") { buds.refreshSoundFeatures(force: true) }
+                    Button(L10n.t("重试")) { buds.refreshSoundFeatures(force: true) }
                         .controlSize(.small)
                 }
             case .unknown, .ready, .unsupported:

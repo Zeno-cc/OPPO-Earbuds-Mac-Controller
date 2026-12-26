@@ -1,4 +1,5 @@
 import SwiftUI
+import BudsCore
 import AppKit
 
 struct DiagnosticView: View {
@@ -24,8 +25,8 @@ struct DiagnosticView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
-                Text("连接诊断").font(.system(size: PanelDesignTokens.deviceNameSize, weight: .semibold))
-                Text("蓝牙播放、耳机控制和有效数据分别显示；Mac 音频路由有独立结果。")
+                Text(L10n.t("连接诊断")).font(.system(size: PanelDesignTokens.deviceNameSize, weight: .semibold))
+                Text(L10n.t("蓝牙播放、耳机控制和有效数据分别显示；Mac 音频路由有独立结果。"))
                     .font(PanelDesignTokens.bodyFont).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, PanelDesignTokens.contentInset)
@@ -58,43 +59,43 @@ struct DiagnosticView: View {
         let status = coordinator.store.status
         return VStack(alignment: .leading, spacing: PanelDesignTokens.rowSpacing) {
             Group {
-                Text("连接与数据").font(PanelDesignTokens.sectionTitleFont)
-                row("系统蓝牙", status.systemBluetooth.label)
-                row("厂商控制通道", status.controlChannel.label)
-                row("最近有效数据", status.latestValidData.isUnknown ? "未知" : evidence(status.latestValidData.source, status.latestValidData.asOf))
-                Text("能播放声音不代表控制通道可用。历史观测不代表此刻实时状态。")
+                Text(L10n.t("连接与数据")).font(PanelDesignTokens.sectionTitleFont)
+                row(L10n.t("系统蓝牙"), status.systemBluetooth.label)
+                row(L10n.t("厂商控制通道"), status.controlChannel.label)
+                row(L10n.t("最近有效数据"), status.latestValidData.isUnknown ? L10n.t("未知") : evidence(status.latestValidData.source, status.latestValidData.asOf))
+                Text(L10n.t("能播放声音不代表控制通道可用。历史观测不代表此刻实时状态。"))
                     .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
                 if let retryControl {
-                    Button("重试控制连接", action: retryControl)
+                    Button(L10n.t("重试控制连接"), action: retryControl)
                         .disabled(!canRetryControl() || status.controlChannel == .connecting)
-                        .help("仅重试厂商控制通道，不默认断开蓝牙音频")
+                        .help(L10n.t("仅重试厂商控制通道，不默认断开蓝牙音频"))
                 }
             }
             PanelDivider().padding(.vertical, PanelDesignTokens.spacing4)
-            Text("最后观测到的电量").font(PanelDesignTokens.sectionTitleFont)
+            Text(L10n.t("最后观测到的电量")).font(PanelDesignTokens.sectionTitleFont)
             ForEach(status.battery, id: \.slot) { battery in
                 VStack(alignment: .leading, spacing: PanelDesignTokens.spacing4) {
                     row(battery.slot.label, battery.percentage.value.map { "\($0)%" } ?? "未知")
                     Text(evidence(battery.percentage.source, battery.percentage.asOf)
-                        + (battery.charging.value.map { $0 ? " · 充电中" : " · 未充电" } ?? " · 充电状态未知"))
+                        + (battery.charging.value.map { $0 ? L10n.t(" · 充电中") : L10n.t(" · 未充电") } ?? L10n.t(" · 充电状态未知")))
                         .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.accessibilityElement(children: .combine)
             }
             PanelDivider().padding(.vertical, PanelDesignTokens.spacing4)
-            Text("已知设备信息").font(PanelDesignTokens.sectionTitleFont)
-            row("型号", status.model.value ?? "未知")
+            Text(L10n.t("已知设备信息")).font(PanelDesignTokens.sectionTitleFont)
+            row(L10n.t("型号"), status.model.value ?? L10n.t("未知"))
             Text(evidence(status.model.source, status.model.asOf)).font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
-            row("实际固件", status.firmware.value ?? "未知")
+            row(L10n.t("实际固件"), status.firmware.value ?? L10n.t("未知"))
             Text(evidence(status.firmware.source, status.firmware.asOf)).font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
-            row("刷新结果", status.informationRefresh.label)
+            row(L10n.t("刷新结果"), status.informationRefresh.label)
             if let refreshInformation {
-                Button("刷新设备信息", action: refreshInformation)
+                Button(L10n.t("刷新设备信息"), action: refreshInformation)
                     .disabled(status.informationRefresh == .loading || status.controlChannel != .ready)
             }
             PanelDivider().padding(.vertical, PanelDesignTokens.spacing4)
-            Text("最近请求（耳机与音频结果分开）").font(PanelDesignTokens.sectionTitleFont)
+            Text(L10n.t("最近请求（耳机与音频结果分开）")).font(PanelDesignTokens.sectionTitleFont)
             if coordinator.store.recentRequests.isEmpty {
-                Text("尚无请求记录").foregroundStyle(.secondary)
+                Text(L10n.t("尚无请求记录")).foregroundStyle(.secondary)
             }
             ForEach(coordinator.store.recentRequests, id: \.id) { request in
                 let event = request.event
@@ -110,7 +111,7 @@ struct DiagnosticView: View {
                     }
                     if let retryRequest, canRetryRequest(request.id) {
                         Button("手动重试\(event.feature.label)") { retryRequest(request.id) }
-                            .help("明确重新提交一次；不会自动再发送设置")
+                            .help(L10n.t("明确重新提交一次；不会自动再发送设置"))
                     }
                 }.accessibilityElement(children: .contain)
             }
@@ -121,14 +122,14 @@ struct DiagnosticView: View {
 
     private func previewSection(_ preview: DiagnosticExportPreview) -> some View {
         VStack(alignment: .leading, spacing: PanelDesignTokens.sectionSpacing) {
-            Text("将保存的完整 JSON").font(PanelDesignTokens.sectionTitleFont)
+            Text(L10n.t("将保存的完整 JSON")).font(PanelDesignTokens.sectionTitleFont)
             Text("\(preview.data.count) 字节 · \(preview.eventCount) 条事件 · 截取 \(preview.droppedEventCount + preview.byteTruncatedEventCount) 条")
                 .font(PanelDesignTokens.captionFont).foregroundStyle(.secondary)
-            Text("此预览已冻结。导出只保存下方内容；不含地址、路径、曲线名、原始追踪，也不会上传。")
+            Text(L10n.t("此预览已冻结。导出只保存下方内容；不含地址、路径、曲线名、原始追踪，也不会上传。"))
                 .font(PanelDesignTokens.bodyFont).fixedSize(horizontal: false, vertical: true)
             Text(preview.json).font(.system(.caption, design: .monospaced))
                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("将保存的脱敏诊断 JSON")
+                .accessibilityLabel(L10n.t("将保存的脱敏诊断 JSON"))
                 .accessibilityValue(preview.json)
         }
     }
@@ -141,15 +142,15 @@ struct DiagnosticView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .animation(MotionTokens.state(reduceMotion: reduceMotion), value: coordinator.phase)
             HStack {
-                Button("关闭", action: close).keyboardShortcut("w", modifiers: .command)
+                Button(L10n.t("关闭"), action: close).keyboardShortcut("w", modifiers: .command)
                 Spacer()
                 if coordinator.preview != nil {
-                    Button("返回诊断") { coordinator.dismissPreview() }
+                    Button(L10n.t("返回诊断")) { coordinator.dismissPreview() }
                         .disabled(coordinator.phase.isBusy).keyboardShortcut(.cancelAction)
-                    Button("保存 JSON…") { Task { await coordinator.savePreview() } }
+                    Button(L10n.t("保存 JSON…")) { Task { await coordinator.savePreview() } }
                         .disabled(coordinator.phase.isBusy).keyboardShortcut("s", modifiers: .command)
                 } else {
-                    Button("导出诊断…") { Task { await coordinator.preparePreview() } }
+                    Button(L10n.t("导出诊断…")) { Task { await coordinator.preparePreview() } }
                         .disabled(coordinator.phase.isBusy).keyboardShortcut("e", modifiers: .command)
                 }
             }
@@ -167,9 +168,9 @@ struct DiagnosticView: View {
             .help(title + "：" + value)
     }
     private func time(_ value: TimeInterval?) -> String {
-        guard let value else { return "未知" }
-        return value < 0 ? String(format: "诊断开始前 %.1f 秒", -value)
-            : String(format: "诊断开始后 %.1f 秒", value)
+        guard let value else { return L10n.t("未知") }
+        return value < 0 ? String(format: L10n.t("诊断开始前 %.1f 秒"), -value)
+            : String(format: L10n.t("诊断开始后 %.1f 秒"), value)
     }
     private func evidence(_ source: DiagnosticSource, _ asOf: TimeInterval?) -> String {
         "来源：\(source.label) · 最后观察：\(time(asOf))"

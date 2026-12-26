@@ -1,4 +1,5 @@
 import CoreAudio
+import BudsCore
 import Foundation
 
 /// All HAL reads, registration and writes execute on this actor, outside MainActor.
@@ -57,7 +58,7 @@ actor CoreAudioHardwareClient: AudioHardwareClient {
         var property = address(selector, scope: scope)
         guard AudioObjectHasProperty(object, &property), let sink = continuation else { return }
         let block: AudioObjectPropertyListenerBlock = { _, _ in sink.yield(event) }
-        try check(AudioObjectAddPropertyListenerBlock(object, &property, listenerQueue, block), "监听")
+        try check(AudioObjectAddPropertyListenerBlock(object, &property, listenerQueue, block), L10n.t("监听"))
         registrations.append(Registration(objectID: object, address: property, block: block))
     }
     private func updateDeviceListeners(_ ids: [AudioObjectID]) throws {
@@ -115,7 +116,7 @@ actor CoreAudioHardwareClient: AudioHardwareClient {
             var qualifier = Unmanaged.passUnretained(borrowed)
             try withUnsafePointer(to: &qualifier) { pointer in
                 try check(AudioObjectGetPropertyData(system, &property,
-                    UInt32(MemoryLayout<Unmanaged<CFString>>.size), pointer, &size, &id), "解析设备")
+                    UInt32(MemoryLayout<Unmanaged<CFString>>.size), pointer, &size, &id), L10n.t("解析设备"))
             }
         }
         return id
@@ -143,22 +144,22 @@ actor CoreAudioHardwareClient: AudioHardwareClient {
         var property = address(kAudioDevicePropertyStreamConfiguration, scope: scope)
         guard AudioObjectHasProperty(id, &property) else { return 0 }
         var size: UInt32 = 0
-        try check(AudioObjectGetPropertyDataSize(id, &property, 0, nil, &size), "读取方向")
+        try check(AudioObjectGetPropertyDataSize(id, &property, 0, nil, &size), L10n.t("读取方向"))
         guard size > 0 else { return 0 }
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
         defer { buffer.deallocate() }
-        try check(AudioObjectGetPropertyData(id, &property, 0, nil, &size, buffer), "读取通道")
+        try check(AudioObjectGetPropertyData(id, &property, 0, nil, &size, buffer), L10n.t("读取通道"))
         let list = UnsafeMutableAudioBufferListPointer(buffer.assumingMemoryBound(to: AudioBufferList.self))
         return list.reduce(0) { $0 + Int($1.mNumberChannels) }
     }
     private func deviceIDs() throws -> [AudioObjectID] {
         var property = address(kAudioHardwarePropertyDevices)
         var size: UInt32 = 0
-        try check(AudioObjectGetPropertyDataSize(system, &property, 0, nil, &size), "枚举设备")
+        try check(AudioObjectGetPropertyDataSize(system, &property, 0, nil, &size), L10n.t("枚举设备"))
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         if !ids.isEmpty {
             try ids.withUnsafeMutableBytes { bytes in
-                try check(AudioObjectGetPropertyData(system, &property, 0, nil, &size, bytes.baseAddress!), "枚举设备")
+                try check(AudioObjectGetPropertyData(system, &property, 0, nil, &size, bytes.baseAddress!), L10n.t("枚举设备"))
             }
         }
         return ids
@@ -168,10 +169,10 @@ actor CoreAudioHardwareClient: AudioHardwareClient {
         var value: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
         try withUnsafeMutablePointer(to: &value) { pointer in
-            try check(AudioObjectGetPropertyData(id, &property, 0, nil, &size, pointer), "读取名称或标识")
+            try check(AudioObjectGetPropertyData(id, &property, 0, nil, &size, pointer), L10n.t("读取名称或标识"))
         }
         guard let value else {
-            throw AudioRouteError.hardware(operation: "读取名称或标识", status: kAudioHardwareUnspecifiedError)
+            throw AudioRouteError.hardware(operation: L10n.t("读取名称或标识"), status: kAudioHardwareUnspecifiedError)
         }
         // Name and DeviceUID both explicitly return a CFObject the caller must release.
         return value.takeRetainedValue() as String
@@ -181,13 +182,13 @@ actor CoreAudioHardwareClient: AudioHardwareClient {
         var property = address(selector, scope: scope)
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
-        try check(AudioObjectGetPropertyData(id, &property, 0, nil, &size, &value), "读取设备属性")
+        try check(AudioObjectGetPropertyData(id, &property, 0, nil, &size, &value), L10n.t("读取设备属性"))
         return value
     }
     private func settable(_ direction: AudioRouteDirection) throws -> Bool {
         var property = address(selector(direction))
         var value: DarwinBoolean = false
-        try check(AudioObjectIsPropertySettable(system, &property, &value), "检查可设置状态")
+        try check(AudioObjectIsPropertySettable(system, &property, &value), L10n.t("检查可设置状态"))
         return value.boolValue
     }
     private func selector(_ direction: AudioRouteDirection) -> AudioObjectPropertySelector {

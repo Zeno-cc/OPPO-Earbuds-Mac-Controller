@@ -97,7 +97,7 @@ actor LibraryWriter {
             } catch { return recover(reason: error.localizedDescription) }
         }
         if files.fileExists(atPath: backupURL.path) || defaults.bool(forKey: LocalEqualizerStore.migrationKey) {
-            return recover(reason: "主库缺失；已保留恢复数据，未用旧版方案覆盖新版库。")
+            return recover(reason: L10n.t("主库缺失；已保留恢复数据，未用旧版方案覆盖新版库。"))
         }
         do {
             let library = try LibraryMigration.convert(defaults.object(forKey: LocalEqualizerStore.storageKey))
@@ -121,14 +121,14 @@ actor LibraryWriter {
     private func recover(reason: String) -> LibrarySnapshot {
         let message = "\(reason) 已进入只读恢复；可导出原文件，未重置本地库。"
         if let data = try? Data(contentsOf: backupURL), let library = try? LibraryMigration.decode(data) {
-            return adopt(library, reason: message + " 当前显示最后可读备份。", source: .backup)
+            return adopt(library, reason: message + L10n.t(" 当前显示最后可读备份。"), source: .backup)
         }
         if let data = try? Data(contentsOf: libraryURL), let library = try? LibraryMigration.decode(data) {
             return adopt(library, reason: message, source: .library)
         }
         if let legacy = defaults.object(forKey: LocalEqualizerStore.storageKey),
            let library = try? LibraryMigration.convert(legacy) {
-            return adopt(library, reason: message + " 当前显示保留的旧版方案。", source: .legacy)
+            return adopt(library, reason: message + L10n.t(" 当前显示保留的旧版方案。"), source: .legacy)
         }
         return adopt(EqualizerLibrary(), reason: message)
     }
@@ -149,7 +149,7 @@ actor LibraryWriter {
         // A recovery export must never be used to replace the protected primary/backup.
         guard url.standardizedFileURL != libraryURL.standardizedFileURL,
               url.standardizedFileURL != backupURL.standardizedFileURL else {
-            throw LocalEqualizerStore.StoreError.readOnly("请选择本地库之外的导出位置。")
+            throw LocalEqualizerStore.StoreError.readOnly(L10n.t("请选择本地库之外的导出位置。"))
         }
         try recoveryData(source: source).write(to: url, options: .atomic)
     }
