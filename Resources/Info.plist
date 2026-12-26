@@ -28,8 +28,6 @@
 	<string>1.8.0</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
-	<key>LSUIElement</key>
-	<true/>
 	<!-- Without this string the Bluetooth TCC prompt never appears and RFCOMM
 	     silently fails. -->
 	<key>NSBluetoothAlwaysUsageDescription</key>
