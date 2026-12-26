@@ -54,7 +54,8 @@ final class AppSettings {
         self.unexpectedDisconnectHUDEnabled = Self.bool(
             defaults, key: Key.unexpectedDisconnectHUDEnabled, defaultValue: true)
         self.menuBarBatteryEnabled = defaults.bool(forKey: Key.menuBarBatteryEnabled)
-        self.dockIconEnabled = false
+        self.dockIconEnabled = Self.bool(
+            defaults, key: Key.dockIconEnabled, defaultValue: true)
         self.preferredDeviceAddress = defaults.string(forKey: Key.preferredDeviceAddress)
     }
 
@@ -140,6 +141,6 @@ enum AppVisibilityPolicy {
         isDeviceAvailable: Bool,
         dockIconEnabled: Bool
     ) -> Bool {
-        true
+        isDeviceAvailable || !dockIconEnabled
     }
 }

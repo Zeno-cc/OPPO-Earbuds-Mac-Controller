@@ -237,6 +237,10 @@ private struct MoreOptionsView: View {
                         .controlSize(.small)
                         .frame(maxWidth: 120)
                     }
+                    settingRow(L10n.t("显示 Dock 图标"), isOn: Binding(
+                        get: { buds.dockIconEnabled },
+                        set: { buds.setDockIconEnabled($0) }))
+                        .help(L10n.t("关闭后仍可从菜单栏打开设置"))
                     settingRow(L10n.t("开机自动启动"), isOn: Binding(
                         get: { buds.launchesAtLogin },
                         set: { buds.setLaunchAtLogin($0) }))

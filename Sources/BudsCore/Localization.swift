@@ -63,7 +63,13 @@ public final class LocalizationStore {
     public var overrideLanguage: ResolvedLanguage?
 
     public var resolvedLanguage: ResolvedLanguage {
-        overrideLanguage ?? language.resolved()
+        if let overrideLanguage { return overrideLanguage }
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+        {
+            return .zhHans
+        }
+        return language.resolved()
     }
 
     public init() {

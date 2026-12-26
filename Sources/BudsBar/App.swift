@@ -489,9 +489,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func syncDockIcon() {
-        guard appliedDockIconEnabled != false else { return }
-        appliedDockIconEnabled = false
-        NSApplication.shared.setActivationPolicy(.accessory)
+        let enabled = buds.dockIconEnabled
+        guard appliedDockIconEnabled != enabled else { return }
+        appliedDockIconEnabled = enabled
+        NSApplication.shared.setActivationPolicy(enabled ? .regular : .accessory)
     }
 
     /// Adds or removes the item, and keeps its glyph in step. Driven by `Buds`' own poll, so
